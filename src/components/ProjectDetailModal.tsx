@@ -78,7 +78,6 @@ const SectionAttachments: React.FC<{
           <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
           <span>{title || 'เอกสารแนบใน Google Drive'} ({filtered.length} ไฟล์)</span>
         </span>
-        <span className="text-[11px] text-emerald-700 font-semibold">สิทธิ์ Staff เปิดดูไฟล์ได้</span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {filtered.map(att => (
@@ -99,7 +98,7 @@ const SectionAttachments: React.FC<{
                   title="คลิกเพื่อเปิดดูไฟล์ใน Google Drive"
                 >
                   <ExternalLink className="w-3 h-3" />
-                  <span>เปิดดู Drive</span>
+                  <span>เปิดไฟล์</span>
                 </a>
               ) : (
                 <span className="text-[10px] text-slate-400">ไม่มีลิงก์</span>
@@ -450,7 +449,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 bg-emerald-50/30">
                   <div className="bg-emerald-50/70 font-bold text-emerald-900 p-2.5 md:col-span-1">
-                    หนังสือขออนุมัติโครงการ (ขั้นตอนที่ 1)
+                    การขออนุมัติโครงการ
                   </div>
                   <div className="p-2.5 text-slate-900 md:col-span-2">
                     {project.approvalRequestNo || project.approvalRequestDate ? (
