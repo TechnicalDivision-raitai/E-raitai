@@ -21,7 +21,9 @@ import {
   formatCurrency,
   formatThaiDate,
   getDaysRemaining,
-  getWorkNoticeAlert
+  getWorkNoticeAlert,
+  hasDeliveryRecordData,
+  hasWorkNoticeRecordData
 } from '../utils/thaiDate';
 import { STATUS_LABELS } from '../utils/excelExport';
 
@@ -210,10 +212,14 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
       referenceNo: p.contractNo
     };
 
-    const hasWorkNotice = Boolean(p.workNotices && p.workNotices.length > 0);
+    const validWorkNotices = (p.workNotices || []).filter(hasWorkNoticeRecordData);
+    const hasWorkNotice = validWorkNotices.length > 0;
     const workNoticeAlert = getWorkNoticeAlert(p);
-    const hasActualWorkStart = Boolean(
-      p.workNotices && p.workNotices.some(w => Boolean(w.actualWorkDate && w.actualWorkDate.trim()))
+    const hasActualWorkStart = validWorkNotices.some(w =>
+      Boolean(w.actualWorkDate && w.actualWorkDate.trim())
+    );
+    const firstActualWorkNotice = validWorkNotices.find(w =>
+      Boolean(w.actualWorkDate && w.actualWorkDate.trim())
     );
     const step7: TimelineStep = {
       id: 'step-7',
@@ -222,8 +228,8 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
       detailTab: 5,
       name: 'แจ้งเข้าทำงาน',
       shortName: 'เข้าทำงาน',
-      description: hasActualWorkStart
-        ? `เข้าทำงานจริง ${formatThaiDate(p.workNotices[0].actualWorkDate)}`
+      description: hasActualWorkStart && firstActualWorkNotice
+        ? `เข้าทำงานจริง ${formatThaiDate(firstActualWorkNotice.actualWorkDate)}`
         : workNoticeAlert.hasAlert
         ? workNoticeAlert.badgeLabel
         : 'หนังสือแจ้งเริ่มงานจากผู้รับจ้าง',
@@ -236,11 +242,12 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
         : hasContract
         ? 'in_progress'
         : 'pending',
-      date: hasWorkNotice ? p.workNotices[0].bookDate : undefined,
-      referenceNo: hasWorkNotice ? p.workNotices[0].bookNo : undefined
+      date: hasWorkNotice ? validWorkNotices[0].bookDate : undefined,
+      referenceNo: hasWorkNotice ? validWorkNotices[0].bookNo : undefined
     };
 
-    const hasDelivery = Boolean(p.deliveries && p.deliveries.length > 0);
+    const validDeliveries = (p.deliveries || []).filter(hasDeliveryRecordData);
+    const hasDelivery = validDeliveries.length > 0;
     const step8: TimelineStep = {
       id: 'step-8',
       stepNo: 8,
@@ -249,14 +256,14 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
       name: 'ส่งมอบงาน',
       shortName: 'ส่งมอบงาน',
       description: hasDelivery
-        ? `ส่งมอบแล้ว ${p.deliveries.length} งวด`
+        ? `ส่งมอบแล้ว ${validDeliveries.length} งวด`
         : 'ผู้รับจ้างส่งมอบงานตามสัญญา',
       status: hasDelivery ? 'completed' : isOverdue ? 'overdue' : hasWorkNotice ? 'in_progress' : 'pending',
       date: hasDelivery
-        ? p.deliveries[p.deliveries.length - 1].actualDeliveryDate ||
-          p.deliveries[p.deliveries.length - 1].bookDate
+        ? validDeliveries[validDeliveries.length - 1].actualDeliveryDate ||
+          validDeliveries[validDeliveries.length - 1].bookDate
         : undefined,
-      referenceNo: hasDelivery ? p.deliveries[p.deliveries.length - 1].bookNo : undefined
+      referenceNo: hasDelivery ? validDeliveries[validDeliveries.length - 1].bookNo : undefined
     };
 
     const hasInspectionPass = Boolean(p.inspections && p.inspections.some(i => i.result === 'pass'));

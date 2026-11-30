@@ -1,4 +1,4 @@
-import { Project, ProjectStatus, UserProfile } from '../types/project';
+import { DeliveryRecord, Project, ProjectStatus, UserProfile, WorkNotice } from '../types/project';
 
 const THAI_MONTHS_SHORT = [
   'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
@@ -173,6 +173,26 @@ export function hasProjectApprovalData(p: Partial<Project> | null | undefined): 
   );
 }
 
+export function hasWorkNoticeRecordData(w: Partial<WorkNotice> | null | undefined): boolean {
+  if (!w) return false;
+  return Boolean(
+    (w.bookNo && String(w.bookNo).trim()) ||
+      (w.bookDate && String(w.bookDate).trim()) ||
+      (w.actualWorkDate && String(w.actualWorkDate).trim()) ||
+      (w.notes && String(w.notes).trim())
+  );
+}
+
+export function hasDeliveryRecordData(d: Partial<DeliveryRecord> | null | undefined): boolean {
+  if (!d) return false;
+  const hasBookNo = Boolean(d.bookNo && String(d.bookNo).trim());
+  const hasBookDate = Boolean(d.bookDate && String(d.bookDate).trim());
+  const hasActualDate = Boolean(d.actualDeliveryDate && String(d.actualDeliveryDate).trim());
+  const trimmedDetails = String(d.details || '').trim();
+  const hasCustomDetails = Boolean(trimmedDetails && trimmedDetails !== DEFAULT_DELIVERY_DETAILS);
+  return hasBookNo || hasBookDate || hasActualDate || hasCustomDetails;
+}
+
 /**
  * Checks whether a committee/supervisor array has at least one member with a non-empty name
  */
@@ -211,9 +231,9 @@ export function countCompletedSteps(p: any): number {
   // 6. จัดทำสัญญาจ้าง
   if (hasText(p.contractNo) || hasText(p.contractDate) || (p.contractAmount && Number(p.contractAmount) > 0)) count += 1;
   // 7. แจ้งเข้าทำงาน
-  if (p.workNotices && p.workNotices.length > 0) count += 1;
+  if (p.workNotices && p.workNotices.some(hasWorkNoticeRecordData)) count += 1;
   // 8. ส่งมอบงาน
-  if (p.deliveries && p.deliveries.length > 0) count += 1;
+  if (p.deliveries && p.deliveries.some(hasDeliveryRecordData)) count += 1;
   // 9. ตรวจรับงาน
   if (p.inspections && p.inspections.some((i: any) => i.result === 'pass')) count += 1;
   // 10. จัดทำฎีกาเบิกเงิน
@@ -291,8 +311,8 @@ export function hasTab2OrLaterWorkflowData(p: Partial<Project> | null | undefine
     Boolean(p.contractDate && p.contractDate.trim()) ||
     (p.contractAmount !== undefined && Number(p.contractAmount) > 0) ||
     Boolean(p.contractorName && p.contractorName.trim()) ||
-    Boolean(p.workNotices && p.workNotices.length > 0) ||
-    Boolean(p.deliveries && p.deliveries.length > 0) ||
+    Boolean(p.workNotices && p.workNotices.some(hasWorkNoticeRecordData)) ||
+    Boolean(p.deliveries && p.deliveries.some(hasDeliveryRecordData)) ||
     Boolean(p.inspections && p.inspections.length > 0) ||
     Boolean(p.disbursements && p.disbursements.length > 0) ||
     Boolean(p.remunerations && p.remunerations.length > 0) ||
@@ -356,8 +376,8 @@ export function deriveProjectStatusFromData(p: Partial<Project> | null | undefin
 
   const disbursements = p.disbursements || [];
   const inspections = p.inspections || [];
-  const deliveries = p.deliveries || [];
-  const workNotices = p.workNotices || [];
+  const deliveries = (p.deliveries || []).filter(hasDeliveryRecordData);
+  const workNotices = (p.workNotices || []).filter(hasWorkNoticeRecordData);
 
   // 1. เบิกจ่ายครบแล้วทั้งหมด
   if (disbursements.length > 0 && disbursements.every(d => d.status === 'paid')) {

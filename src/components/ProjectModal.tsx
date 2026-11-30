@@ -49,7 +49,9 @@ import {
   deriveProjectStatusFromData,
   getWorkNoticeAlert,
   DEFAULT_DELIVERY_DETAILS,
-  getDeliveryContractStatus
+  getDeliveryContractStatus,
+  hasDeliveryRecordData,
+  hasWorkNoticeRecordData
 } from '../utils/thaiDate';
 import { uploadFileToDrive } from '../services/storage';
 import { findMissingProjectCodes } from '../utils/projectCodeUtils';
@@ -715,11 +717,18 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       if (initialProject) {
         const cloned: Project = JSON.parse(JSON.stringify(initialProject));
         if (Array.isArray(cloned.deliveries)) {
-          cloned.deliveries = cloned.deliveries.map(d => ({
-            ...d,
-            actualDeliveryDate: d.actualDeliveryDate || d.bookDate || '',
-            details: d.details && d.details.trim() ? d.details : DEFAULT_DELIVERY_DETAILS
-          }));
+          cloned.deliveries = cloned.deliveries.map(d => {
+            const actualDate = d.actualDeliveryDate || d.bookDate || '';
+            const normalized = { ...d, actualDeliveryDate: actualDate };
+            return {
+              ...normalized,
+              details: hasDeliveryRecordData(normalized)
+                ? d.details && d.details.trim()
+                  ? d.details
+                  : DEFAULT_DELIVERY_DETAILS
+                : ''
+            };
+          });
         }
         setFormData(syncRemunerationsWithTabs(cloned));
       } else {
@@ -1152,6 +1161,18 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     });
   };
 
+  const removeWorkNotice = (id: string) => {
+    setFormData(prev => {
+      const next: Project = {
+        ...prev,
+        workNotices: prev.workNotices.filter(w => w.id !== id)
+      };
+      const derived = deriveProjectStatusFromData(next);
+      baselineDerivedRef.current = derived;
+      return hasManualStatusChange ? next : { ...next, status: derived };
+    });
+  };
+
   const addDelivery = () => {
     setFormData(prev => {
       const next: Project = {
@@ -1164,10 +1185,22 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             bookNo: '',
             bookDate: '',
             actualDeliveryDate: '',
-            details: DEFAULT_DELIVERY_DETAILS
+            details: ''
           }
         ]
       };
+      const derived = deriveProjectStatusFromData(next);
+      baselineDerivedRef.current = derived;
+      return hasManualStatusChange ? next : { ...next, status: derived };
+    });
+  };
+
+  const removeDelivery = (id: string) => {
+    setFormData(prev => {
+      const remaining = prev.deliveries
+        .filter(d => d.id !== id)
+        .map((d, index) => ({ ...d, installment: index + 1 }));
+      const next: Project = { ...prev, deliveries: remaining };
       const derived = deriveProjectStatusFromData(next);
       baselineDerivedRef.current = derived;
       return hasManualStatusChange ? next : { ...next, status: derived };
@@ -1195,6 +1228,18 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     });
   };
 
+  const removeInspection = (id: string) => {
+    setFormData(prev => {
+      const remaining = prev.inspections
+        .filter(i => i.id !== id)
+        .map((i, index) => ({ ...i, installment: index + 1 }));
+      const next: Project = { ...prev, inspections: remaining };
+      const derived = deriveProjectStatusFromData(next);
+      baselineDerivedRef.current = derived;
+      return hasManualStatusChange ? next : { ...next, status: derived };
+    });
+  };
+
   const addDisbursement = () => {
     setFormData(prev => {
       const next: Project = {
@@ -1211,6 +1256,18 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           }
         ]
       };
+      const derived = deriveProjectStatusFromData(next);
+      baselineDerivedRef.current = derived;
+      return hasManualStatusChange ? next : { ...next, status: derived };
+    });
+  };
+
+  const removeDisbursement = (id: string) => {
+    setFormData(prev => {
+      const remaining = prev.disbursements
+        .filter(d => d.id !== id)
+        .map((d, index) => ({ ...d, installment: index + 1 }));
+      const next: Project = { ...prev, disbursements: remaining };
       const derived = deriveProjectStatusFromData(next);
       baselineDerivedRef.current = derived;
       return hasManualStatusChange ? next : { ...next, status: derived };
@@ -1575,12 +1632,33 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     const cleanedInspectCommittees = (formData.inspectCommittees || []).filter(
       c => (c.name || '').trim().length > 0 || (c.position || '').trim().length > 0
     );
-    const finalFormData: Project = {
+    const cleanedWorkNotices = (formData.workNotices || []).filter(hasWorkNoticeRecordData);
+    const cleanedDeliveries = (formData.deliveries || [])
+      .filter(hasDeliveryRecordData)
+      .map((d, index) => ({
+        ...d,
+        installment: index + 1,
+        details: d.details && d.details.trim() ? d.details.trim() : DEFAULT_DELIVERY_DETAILS
+      }));
+
+    const baseFormData: Project = {
       ...formData,
       torCommittees: cleanedTorCommittees,
       supervisors: cleanedSupervisors,
       supervisorName: buildSupervisorNameSummary(cleanedSupervisors),
-      inspectCommittees: cleanedInspectCommittees
+      inspectCommittees: cleanedInspectCommittees,
+      workNotices: cleanedWorkNotices,
+      deliveries: cleanedDeliveries
+    };
+
+    const finalStatus =
+      !hasManualStatusChange && baseFormData.status === 'delivered' && cleanedDeliveries.length === 0
+        ? deriveProjectStatusFromData(baseFormData)
+        : baseFormData.status;
+
+    const finalFormData: Project = {
+      ...baseFormData,
+      status: finalStatus
     };
 
     const finalProgress = calculateProjectProgress(finalFormData);
@@ -3240,46 +3318,62 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 )}
 
                 {formData.workNotices.map((wn, idx) => (
-                  <div key={wn.id} className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-white rounded-xl border border-slate-200 text-xs">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">เลขที่หนังสือแจ้ง</label>
-                      <input
-                        type="text"
-                        value={wn.bookNo}
-                        onChange={e => {
-                          const updated = [...formData.workNotices];
-                          updated[idx].bookNo = e.target.value;
-                          setFormData({ ...formData, workNotices: updated });
-                        }}
-                        placeholder="เช่น บข.001/2567"
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
-                      />
+                  <div key={wn.id} className="space-y-2 p-3 bg-white rounded-xl border border-slate-200 text-xs">
+                    <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        รายการแจ้งเข้าทำงานที่ {idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeWorkNotice(wn.id)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded-md transition"
+                        title="ลบรายการแจ้งเข้าทำงานนี้"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ลบ</span>
+                      </button>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่หนังสือ</label>
-                      <input
-                        type="date"
-                        value={wn.bookDate}
-                        onChange={e => {
-                          const updated = [...formData.workNotices];
-                          updated[idx].bookDate = e.target.value;
-                          setFormData({ ...formData, workNotices: updated });
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่เข้าทำงานจริง</label>
-                      <input
-                        type="date"
-                        value={wn.actualWorkDate}
-                        onChange={e => {
-                          const updated = [...formData.workNotices];
-                          updated[idx].actualWorkDate = e.target.value;
-                          setFormData({ ...formData, workNotices: updated });
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">เลขที่หนังสือแจ้ง</label>
+                        <input
+                          type="text"
+                          value={wn.bookNo}
+                          onChange={e => {
+                            const updated = [...formData.workNotices];
+                            updated[idx].bookNo = e.target.value;
+                            setFormData({ ...formData, workNotices: updated });
+                          }}
+                          placeholder="เช่น บข.001/2567"
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่หนังสือ</label>
+                        <input
+                          type="date"
+                          value={wn.bookDate}
+                          onChange={e => {
+                            const updated = [...formData.workNotices];
+                            updated[idx].bookDate = e.target.value;
+                            setFormData({ ...formData, workNotices: updated });
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่เข้าทำงานจริง</label>
+                        <input
+                          type="date"
+                          value={wn.actualWorkDate}
+                          onChange={e => {
+                            const updated = [...formData.workNotices];
+                            updated[idx].actualWorkDate = e.target.value;
+                            setFormData({ ...formData, workNotices: updated });
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -3293,7 +3387,10 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       2
                     </span>
                     <span className="text-xs font-bold text-slate-800">
-                      การส่งมอบงาน ({formData.deliveries.length} งวด)
+                      การส่งมอบงาน ({formData.deliveries.filter(hasDeliveryRecordData).length} งวด
+                      {formData.deliveries.length > formData.deliveries.filter(hasDeliveryRecordData).length
+                        ? ` / รอกรอก ${formData.deliveries.length - formData.deliveries.filter(hasDeliveryRecordData).length}`
+                        : ''})
                     </span>
                   </div>
                   <button
@@ -3310,8 +3407,30 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     del.actualDeliveryDate || del.bookDate,
                     formData.endDate
                   );
+                  const hasDelData = hasDeliveryRecordData(del);
                   return (
                     <div key={del.id} className="space-y-2 p-3 bg-white rounded-xl border border-slate-200 text-xs">
+                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-700">
+                            การส่งมอบงาน งวดที่ {del.installment || idx + 1}
+                          </span>
+                          {!hasDelData && (
+                            <span className="text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                              ยังไม่ได้กรอกข้อมูล — ยังไม่ปรับสถานะเป็นส่งมอบงานแล้ว
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeDelivery(del.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded-md transition"
+                          title="ลบรายการส่งมอบงานงวดนี้"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>ลบ</span>
+                        </button>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-600 mb-0.5">งวดที่</label>
@@ -3451,6 +3570,20 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
                 {formData.inspections.map((insp, idx) => (
                   <div key={insp.id} className="space-y-2 p-3 bg-white rounded-xl border border-slate-200 text-xs">
+                    <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        ผลการตรวจรับงาน ครั้งที่ {insp.installment || idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeInspection(insp.id)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded-md transition"
+                        title="ลบรายการตรวจรับงานนี้"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ลบ</span>
+                      </button>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div>
                         <label className="block text-[11px] font-medium text-slate-600 mb-0.5">งวดที่</label>
@@ -3533,61 +3666,77 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
 
                 {formData.disbursements.map((disb, idx) => (
-                  <div key={disb.id} className="grid grid-cols-1 sm:grid-cols-4 gap-2 p-3 bg-white rounded-xl border border-slate-200 text-xs">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">เลขที่ฎีกา</label>
-                      <input
-                        type="text"
-                        value={disb.petitionNo}
-                        onChange={e => {
-                          const updated = [...formData.disbursements];
-                          updated[idx].petitionNo = e.target.value;
-                          setFormData({ ...formData, disbursements: updated });
-                        }}
-                        placeholder="เช่น 45/2568"
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่จัดทำฎีกา</label>
-                      <input
-                        type="date"
-                        value={disb.disbursementDate}
-                        onChange={e => {
-                          const updated = [...formData.disbursements];
-                          updated[idx].disbursementDate = e.target.value;
-                          setFormData({ ...formData, disbursements: updated });
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">จำนวนเงิน (บาท)</label>
-                      <input
-                        type="number"
-                        value={disb.amount}
-                        onChange={e => {
-                          const updated = [...formData.disbursements];
-                          updated[idx].amount = Number(e.target.value);
-                          setFormData({ ...formData, disbursements: updated });
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-slate-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">สถานะการเบิกจ่าย</label>
-                      <select
-                        value={disb.status}
-                        onChange={e => {
-                          const updated = [...formData.disbursements];
-                          updated[idx].status = e.target.value as any;
-                          setFormData({ ...formData, disbursements: updated });
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-semibold"
+                  <div key={disb.id} className="space-y-2 p-3 bg-white rounded-xl border border-slate-200 text-xs">
+                    <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        รายการฎีกาที่ {disb.installment || idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeDisbursement(disb.id)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded-md transition"
+                        title="ลบรายการฎีกาเบิกจ่ายนี้"
                       >
-                        <option value="pending">รอการเบิกจ่าย</option>
-                        <option value="paid">เบิกจ่ายเรียบร้อยแล้ว</option>
-                      </select>
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>ลบ</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">เลขที่ฎีกา</label>
+                        <input
+                          type="text"
+                          value={disb.petitionNo}
+                          onChange={e => {
+                            const updated = [...formData.disbursements];
+                            updated[idx].petitionNo = e.target.value;
+                            setFormData({ ...formData, disbursements: updated });
+                          }}
+                          placeholder="เช่น 45/2568"
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">วันที่จัดทำฎีกา</label>
+                        <input
+                          type="date"
+                          value={disb.disbursementDate}
+                          onChange={e => {
+                            const updated = [...formData.disbursements];
+                            updated[idx].disbursementDate = e.target.value;
+                            setFormData({ ...formData, disbursements: updated });
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">จำนวนเงิน (บาท)</label>
+                        <input
+                          type="number"
+                          value={disb.amount}
+                          onChange={e => {
+                            const updated = [...formData.disbursements];
+                            updated[idx].amount = Number(e.target.value);
+                            setFormData({ ...formData, disbursements: updated });
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">สถานะการเบิกจ่าย</label>
+                        <select
+                          value={disb.status}
+                          onChange={e => {
+                            const updated = [...formData.disbursements];
+                            updated[idx].status = e.target.value as any;
+                            setFormData({ ...formData, disbursements: updated });
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-semibold"
+                        >
+                          <option value="pending">รอการเบิกจ่าย</option>
+                          <option value="paid">เบิกจ่ายเรียบร้อยแล้ว</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
                 ))}

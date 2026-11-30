@@ -42,7 +42,9 @@ import {
   isProjectCompletedOrDisbursed,
   DEFAULT_DELIVERY_DETAILS,
   getDeliveryContractStatus,
-  getFirstAttachmentTab
+  getFirstAttachmentTab,
+  hasDeliveryRecordData,
+  hasWorkNoticeRecordData
 } from '../utils/thaiDate';
 import { STATUS_LABELS } from '../utils/excelExport';
 
@@ -686,7 +688,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                     </div>
                   </div>
                 )}
-                {project.workNotices && project.workNotices.length > 0 ? (
+                {project.workNotices && project.workNotices.filter(hasWorkNoticeRecordData).length > 0 ? (
                   <table className="w-full text-sm border border-slate-300">
                     <thead className="bg-slate-100 font-semibold text-slate-700">
                       <tr>
@@ -697,7 +699,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {project.workNotices.map(w => (
+                      {project.workNotices.filter(hasWorkNoticeRecordData).map(w => (
                         <tr key={w.id}>
                           <td className="p-2.5 border border-slate-300 font-medium">{w.bookNo || '-'}</td>
                           <td className="p-2.5 border border-slate-300">{formatThaiDate(w.bookDate)}</td>
@@ -728,10 +730,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               {/* ส่งมอบงาน */}
               <div>
                 <h5 className="text-sm font-bold text-slate-700 mb-2">การส่งมอบงานแต่ละงวด:</h5>
-                {project.deliveries && project.deliveries.length > 0 ? (
+                {project.deliveries && project.deliveries.filter(hasDeliveryRecordData).length > 0 ? (
                   <div className="space-y-2.5">
                     {/* แจ้งเตือนเฉพาะกรณีส่งมอบเกินกำหนดสัญญาเท่านั้น */}
-                    {project.deliveries.map(d => {
+                    {project.deliveries.filter(hasDeliveryRecordData).map(d => {
                       const delStatus = getDeliveryContractStatus(
                         d.actualDeliveryDate || d.bookDate,
                         project.endDate
@@ -765,7 +767,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {project.deliveries.map(d => {
+                        {project.deliveries.filter(hasDeliveryRecordData).map(d => {
                           const delStatus = getDeliveryContractStatus(
                             d.actualDeliveryDate || d.bookDate,
                             project.endDate
