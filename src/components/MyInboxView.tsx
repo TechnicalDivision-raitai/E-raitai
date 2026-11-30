@@ -273,7 +273,7 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
                 <th className="p-3">รหัสโครงการ</th>
                 <th className="p-3">หมวดงบประมาณ</th>
                 <th className="p-3">ชื่อโครงการ / สถานที่</th>
-                <th className="p-3">ผู้รับผิดชอบ</th>
+                <th className="p-3">เลขที่สัญญาจ้าง / ผู้รับผิดชอบ</th>
                 <th className="p-3 text-center">สถานะโครงการ / รับทราบ</th>
                 <th className="p-3 text-center">ไฟล์แนบ</th>
                 <th className="p-3 text-center">การกระทำ</th>
@@ -351,8 +351,24 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
                         )}
                       </td>
 
-                      <td className="p-3 text-gray-600 whitespace-nowrap">
-                        {p.responsiblePerson || p.supervisorName || '-'}
+                      <td className="p-3 whitespace-nowrap">
+                        <div
+                          className={`text-xs font-mono tabular-nums ${
+                            p.contractNo?.trim()
+                              ? 'font-semibold text-slate-800'
+                              : 'text-slate-400'
+                          }`}
+                          title={
+                            p.contractNo?.trim()
+                              ? `เลขที่สัญญาจ้าง: ${p.contractNo.trim()}`
+                              : 'ยังไม่มีเลขที่สัญญาจ้าง'
+                          }
+                        >
+                          {p.contractNo?.trim() || '-'}
+                        </div>
+                        <div className="text-[11px] text-gray-500 mt-0.5">
+                          {p.responsiblePerson || p.supervisorName || '-'}
+                        </div>
                       </td>
 
                       {/* คอลัมน์รวม: สถานะโครงการ (บน) + ปุ่มกดรับทราบงาน / วันที่อัปเดตสถานะล่าสุด (ล่าง) */}
