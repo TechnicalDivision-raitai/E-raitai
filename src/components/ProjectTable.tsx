@@ -375,16 +375,16 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
       {/* Main Table */}
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         <div className="overflow-auto max-h-[calc(100vh-305px)] min-h-[320px]">
-          <table className="w-full text-left text-xs border-separate border-spacing-0">
+          <table className="w-full text-left text-sm border-separate border-spacing-0">
             <thead>
-              <tr className="text-slate-700 font-semibold">
-                <th className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-2 text-center w-10 whitespace-nowrap">
+              <tr className="text-slate-700 font-semibold text-[13px]">
+                <th className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-2.5 text-center w-12 whitespace-nowrap">
                   ลำดับ
                 </th>
 
                 <th
                   onClick={() => handleSort('fiscalYear')}
-                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-2 cursor-pointer hover:bg-slate-100 group whitespace-nowrap w-16"
+                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-2.5 cursor-pointer hover:bg-slate-100 group whitespace-nowrap w-18"
                 >
                   <div className="flex items-center">
                     <span>ปีงบ</span>
@@ -394,7 +394,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
 
                 <th
                   onClick={() => handleSort('name')}
-                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-3 cursor-pointer hover:bg-slate-100 group min-w-[210px]"
+                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-3.5 cursor-pointer hover:bg-slate-100 group min-w-[230px]"
                 >
                   <div className="flex items-center">
                     <span>ชื่อโครงการ / รหัส</span>
@@ -404,7 +404,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
 
                 <th
                   onClick={() => handleSort('approvedBudget')}
-                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-2.5 text-center cursor-pointer hover:bg-slate-100 group whitespace-nowrap"
+                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-3 text-center cursor-pointer hover:bg-slate-100 group whitespace-nowrap"
                   title="คลิกเพื่อเรียงตามงบประมาณที่ได้รับอนุมัติ"
                 >
                   <div className="flex items-center justify-center">
@@ -415,7 +415,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
 
                 <th
                   onClick={() => handleSort('contractAmount')}
-                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-2.5 cursor-pointer hover:bg-slate-100 group min-w-[165px] whitespace-nowrap"
+                  className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-3 cursor-pointer hover:bg-slate-100 group min-w-[180px] whitespace-nowrap"
                   title="คลิกเพื่อเรียงตามวงเงินสัญญา"
                 >
                   <div className="flex items-center">
@@ -424,7 +424,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                   </div>
                 </th>
 
-                <th className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-2.5 whitespace-nowrap">
+                <th className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-3 whitespace-nowrap">
                   <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
@@ -446,17 +446,17 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                       {sortField === 'endDate'
                         ? renderSortIcon('endDate')
                         : sortField !== 'startDate' && (
-                            <ArrowUpDown className="w-3 h-3 text-slate-400 ml-0.5 inline" />
+                            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 ml-0.5 inline" />
                           )}
                     </button>
                   </div>
                 </th>
 
-                <th className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3 px-2.5 text-center whitespace-nowrap">
+                <th className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 py-3.5 px-3 text-center whitespace-nowrap">
                   สถานะ
                 </th>
 
-                <th className="sticky top-0 right-0 z-30 bg-slate-50 border-b border-l border-slate-200 py-3 px-2 w-[78px] text-center whitespace-nowrap shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.06)]">
+                <th className="sticky top-0 right-0 z-30 bg-slate-50 border-b border-l border-slate-200 py-3.5 px-2.5 w-[88px] text-center whitespace-nowrap shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.06)]">
                   จัดการ
                 </th>
               </tr>
@@ -529,71 +529,71 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                       }`}
                     >
                       {/* 1. ลำดับ */}
-                      <td className="py-3 px-2 text-center text-slate-500 font-medium whitespace-nowrap tabular-nums">
+                      <td className="py-3.5 px-2.5 text-center text-slate-500 font-medium whitespace-nowrap tabular-nums">
                         {idx + 1}
                       </td>
 
                       {/* 2. ปีงบประมาณ */}
-                      <td className="py-3 px-2 whitespace-nowrap tabular-nums">
+                      <td className="py-3.5 px-2.5 whitespace-nowrap tabular-nums">
                         <span className="font-bold text-slate-800">{p.fiscalYear}</span>
                       </td>
 
                       {/* 3. ชื่อโครงการ */}
-                      <td className="py-3 px-3 max-w-[300px]">
-                        <div className="flex items-center gap-1.5 mb-0.5">
-                          <span className="px-1.5 py-0.2 rounded-xs bg-slate-100 text-slate-600 font-mono text-[10px] font-semibold">
+                      <td className="py-3.5 px-3.5 max-w-[330px]">
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <span className="px-2 py-0.5 rounded-sm bg-slate-100 text-slate-600 font-mono text-xs font-semibold">
                             {p.projectCode}
                           </span>
                         </div>
                         <button
                           onClick={() => onSelectProject(p, 1)}
-                          className="block w-full font-semibold text-slate-800 hover:text-emerald-700 text-left transition leading-snug text-pretty [word-break:keep-all] break-words"
+                          className="block w-full text-sm font-semibold text-slate-800 hover:text-emerald-700 text-left transition leading-relaxed text-pretty [word-break:keep-all] break-words"
                         >
                           {renderThaiWordWrapped(p.name)}
                         </button>
                       </td>
 
                       {/* 4. หมวดงบประมาณ / งบอนุมัติ */}
-                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold border ${getBudgetCategoryBadgeClass(
+                          className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold border ${getBudgetCategoryBadgeClass(
                             p.budgetCategory
                           )}`}
                         >
                           {p.budgetCategory}
                         </span>
                         {p.meetingSession && (
-                          <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-32 mx-auto" title={p.meetingSession}>
+                          <div className="text-[11px] text-slate-400 mt-1 truncate max-w-36 mx-auto" title={p.meetingSession}>
                             {p.meetingSession}
                           </div>
                         )}
                         <div
-                          className="mt-1 text-center text-xs font-semibold text-slate-800 tabular-nums"
+                          className="mt-1.5 text-center text-sm font-semibold text-slate-800 tabular-nums"
                           title="งบประมาณที่ได้รับอนุมัติ"
                         >
                           {formatCurrency(p.approvedBudget)}{' '}
-                          <span className="text-[10px] font-normal text-slate-400">บาท</span>
+                          <span className="text-xs font-normal text-slate-400">บาท</span>
                         </div>
                       </td>
 
                       {/* 5. ผู้รับจ้าง / เลขที่สัญญา / วงเงินสัญญา */}
-                      <td className="py-3 px-2.5 max-w-[210px]">
-                        <div className="font-medium text-slate-800 truncate" title={p.contractorName || '-'}>
+                      <td className="py-3.5 px-3 max-w-[230px]">
+                        <div className="text-sm font-medium text-slate-800 truncate" title={p.contractorName || '-'}>
                           {p.contractorName || '-'}
                         </div>
                         {p.contractNo && (
-                          <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
+                          <div className="text-xs text-slate-500 font-mono truncate mt-0.5">
                             เลขที่: {p.contractNo}
                           </div>
                         )}
                         <div
-                          className="mt-0.5 text-xs font-bold text-emerald-800 tabular-nums whitespace-nowrap"
+                          className="mt-1 text-sm font-bold text-emerald-800 tabular-nums whitespace-nowrap"
                           title="วงเงินตามสัญญาจ้าง"
                         >
                           {p.contractAmount ? (
                             <>
                               {formatCurrency(p.contractAmount)}{' '}
-                              <span className="text-[10px] font-normal text-slate-400">บาท</span>
+                              <span className="text-xs font-normal text-slate-400">บาท</span>
                             </>
                           ) : (
                             <span className="text-slate-400 font-normal">-</span>
@@ -602,16 +602,16 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                       </td>
 
                       {/* 7. ระยะเวลาสัญญา (เริ่ม – สิ้นสุด) */}
-                      <td className="py-3 px-2.5 whitespace-nowrap tabular-nums">
-                        <div className="text-[11px] text-slate-500">
+                      <td className="py-3.5 px-3 whitespace-nowrap tabular-nums">
+                        <div className="text-xs text-slate-500">
                           เริ่ม {formatThaiDate(p.startDate)}
                         </div>
-                        <div className="text-slate-800 font-medium mt-0.5">
+                        <div className="text-sm text-slate-800 font-medium mt-0.5">
                           ถึง {formatThaiDate(p.endDate)}
                         </div>
                         {p.endDate && p.status !== 'completed' && p.status !== 'cancelled' && (
                           <span
-                            className={`inline-block text-[10px] font-bold px-1.5 py-0.2 rounded-xs mt-0.5 ${
+                            className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-xs mt-1 ${
                               remaining.isOverdue
                                 ? 'bg-rose-100 text-rose-700'
                                 : remaining.days <= 30
@@ -625,9 +625,9 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                       </td>
 
                       {/* 8. สถานะโครงการ */}
-                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
                             p.status === 'completed'
                               ? 'bg-teal-100 text-teal-800 border border-teal-200'
                               : p.status === 'cancelled'
@@ -653,19 +653,19 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                         (!p.remunerations ||
                           p.remunerations.length === 0 ||
                           p.remunerations.some(r => r.status !== 'paid' && r.status !== 'not_eligible')) ? (
-                          <div className="mt-1">
+                          <div className="mt-1.5">
                             <button
                               type="button"
                               onClick={() => onSelectProject(p, 7)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition shadow-2xs"
                               title="โครงการแล้วเสร็จ/เบิกจ่ายแล้ว แต่ยังไม่ได้เบิกค่าตอบแทนหรือยังมีรายการที่ยังไม่เบิก คลิกเพื่อเปิดดูหมวดเบิกจ่ายและค่าตอบแทน"
                             >
-                              <Coins className="w-3 h-3 text-amber-600 shrink-0" />
+                              <Coins className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               <span>รอเบิกค่าตอบแทน</span>
                             </button>
                           </div>
                         ) : (
-                          <div className="text-[10px] text-slate-400 mt-1">
+                          <div className="text-[11px] text-slate-400 mt-1.5">
                             ความคืบหน้า {calculateProjectProgress(p)}%
                           </div>
                         )}
@@ -673,14 +673,14 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectProject(p, 5)}
-                            className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition ${
+                            className={`mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition ${
                               getWorkNoticeAlert(p).isOver15Days
                                 ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
                                 : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
                             }`}
                             title={getWorkNoticeAlert(p).fullMessage}
                           >
-                            <AlertCircle className="w-3 h-3 shrink-0" />
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                             <span>เร่งรัดเข้าทำงาน</span>
                           </button>
                         )}
@@ -688,7 +688,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
 
                       {/* 9. ปุ่มจัดการข้อมูล */}
                       <td
-                        className={`py-2 px-2 text-center whitespace-nowrap sticky right-0 z-10 border-l w-[78px] ${
+                        className={`py-2.5 px-2.5 text-center whitespace-nowrap sticky right-0 z-10 border-l w-[88px] ${
                           isSelected
                             ? 'bg-emerald-50 border-emerald-200/80 shadow-[inset_-2px_1px_0_0_rgba(16,185,129,0.85),inset_0_-1px_0_0_rgba(16,185,129,0.75)]'
                             : 'bg-white group-hover:bg-[#f4fbf8] border-slate-100 group-hover:border-emerald-200/70 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.05)]'
@@ -707,7 +707,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                             className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-100/60 rounded-lg transition"
                             title="ดูรายละเอียดโครงการฉบับเต็ม"
                           >
-                            <Eye className="w-3.5 h-3.5" />
+                            <Eye className="w-4 h-4" />
                           </button>
 
                           {/* Edit (Admin only) */}
@@ -717,7 +717,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                               className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-100/60 rounded-lg transition"
                               title="แก้ไขข้อมูลโครงการ"
                             >
-                              <Edit className="w-3.5 h-3.5" />
+                              <Edit className="w-4 h-4" />
                             </button>
                           )}
 
@@ -728,7 +728,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                               className="p-1.5 rounded-lg transition text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                               title="ลบโครงการ"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           )}
 
@@ -739,8 +739,8 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                               className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg transition relative"
                               title={`เปิดดูไฟล์แนบใน Google Drive (${p.attachments.length} ไฟล์)`}
                             >
-                              <Paperclip className="w-3.5 h-3.5" />
-                              <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center shadow-xs">
+                              <Paperclip className="w-4 h-4" />
+                              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-emerald-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
                                 {p.attachments.length}
                               </span>
                             </button>
@@ -756,7 +756,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
         </div>
 
         {/* Footer summary inside table */}
-        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-[13px] text-slate-500 gap-2">
           <div>
             แสดงผล <strong className="text-slate-800">{sortedProjects.length}</strong> จากทั้งหมด{' '}
             <strong className="text-slate-800">{projects.length}</strong> โครงการ

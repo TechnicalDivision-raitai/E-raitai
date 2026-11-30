@@ -322,7 +322,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <h4 className="text-sm font-bold text-emerald-900 font-heading bg-emerald-50 px-3 py-1.5 rounded-lg border-l-4 border-emerald-700">
                 1. ข้อมูลทั่วไปของโครงการ
               </h4>
-              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-xs">
+              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-sm">
                 <div className="grid grid-cols-1 md:grid-cols-3">
                   <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">ชื่อโครงการ</div>
                   <div className="p-2.5 text-slate-900 md:col-span-2 font-medium">{project.name}</div>
@@ -422,7 +422,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <h4 className="text-sm font-bold text-emerald-900 font-heading bg-emerald-50 px-3 py-1.5 rounded-lg border-l-4 border-emerald-700">
                 2. ข้อมูลการจัดทำ TOR และราคากลาง
               </h4>
-              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-xs">
+              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-sm">
                 <div className="grid grid-cols-1 md:grid-cols-3">
                   <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">เลขที่คำสั่งแต่งตั้ง กก. TOR</div>
                   <div className="p-2.5 text-slate-900 md:col-span-2">{project.torOrderNo || '-'}</div>
@@ -502,7 +502,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <h4 className="text-sm font-bold text-emerald-900 font-heading bg-emerald-50 px-3 py-1.5 rounded-lg border-l-4 border-emerald-700">
                 3. คำสั่งควบคุมงานและตรวจรับงานจ้าง
               </h4>
-              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-xs">
+              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-sm">
                 <div className="grid grid-cols-1 md:grid-cols-3">
                   <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">เลขที่คำสั่งแต่งตั้ง</div>
                   <div className="p-2.5 text-slate-900 md:col-span-2">{project.inspectOrderNo || '-'}</div>
@@ -593,7 +593,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <h4 className="text-sm font-bold text-emerald-900 font-heading bg-emerald-50 px-3 py-1.5 rounded-lg border-l-4 border-emerald-700">
                 4. ข้อมูลสัญญาจ้าง
               </h4>
-              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-xs">
+              <div className="border border-slate-300 rounded-xl overflow-hidden divide-y divide-slate-200 text-sm">
                 <div className="grid grid-cols-1 md:grid-cols-3">
                   <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">เลขที่สัญญาจ้าง</div>
                   <div className="p-2.5 text-slate-900 md:col-span-2 font-mono font-bold text-sm">
@@ -671,10 +671,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
               {/* แจ้งเข้าทำงาน */}
               <div>
-                <h5 className="text-xs font-bold text-slate-700 mb-2">หนังสือแจ้งเข้าทำงาน:</h5>
+                <h5 className="text-sm font-bold text-slate-700 mb-2">หนังสือแจ้งเข้าทำงาน:</h5>
                 {currentUser.role === 'admin' && getWorkNoticeAlert(project).hasAlert && (
                   <div
-                    className={`mb-2.5 p-3 rounded-xl border flex items-start gap-2.5 text-xs ${
+                    className={`mb-2.5 p-3 rounded-xl border flex items-start gap-2.5 text-sm ${
                       getWorkNoticeAlert(project).isOver15Days
                         ? 'bg-rose-50 border-rose-300 text-rose-900'
                         : 'bg-amber-50 border-amber-300 text-amber-950'
@@ -687,39 +687,39 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                   </div>
                 )}
                 {project.workNotices && project.workNotices.length > 0 ? (
-                  <table className="w-full text-xs border border-slate-300">
+                  <table className="w-full text-sm border border-slate-300">
                     <thead className="bg-slate-100 font-semibold text-slate-700">
                       <tr>
-                        <th className="p-2 border border-slate-300 text-left">เลขที่หนังสือ</th>
-                        <th className="p-2 border border-slate-300 text-left">ลงวันที่</th>
-                        <th className="p-2 border border-slate-300 text-left">เข้าทำงานจริง</th>
-                        <th className="p-2 border border-slate-300 text-left">หมายเหตุ</th>
+                        <th className="p-2.5 border border-slate-300 text-left">เลขที่หนังสือ</th>
+                        <th className="p-2.5 border border-slate-300 text-left">ลงวันที่</th>
+                        <th className="p-2.5 border border-slate-300 text-left">เข้าทำงานจริง</th>
+                        <th className="p-2.5 border border-slate-300 text-left">หมายเหตุ</th>
                       </tr>
                     </thead>
                     <tbody>
                       {project.workNotices.map(w => (
                         <tr key={w.id}>
-                          <td className="p-2 border border-slate-300 font-medium">{w.bookNo || '-'}</td>
-                          <td className="p-2 border border-slate-300">{formatThaiDate(w.bookDate)}</td>
-                          <td className="p-2 border border-slate-300">
+                          <td className="p-2.5 border border-slate-300 font-medium">{w.bookNo || '-'}</td>
+                          <td className="p-2.5 border border-slate-300">{formatThaiDate(w.bookDate)}</td>
+                          <td className="p-2.5 border border-slate-300">
                             {w.actualWorkDate ? (
                               formatThaiDate(w.actualWorkDate)
                             ) : currentUser.role === 'admin' && getWorkNoticeAlert(project).hasAlert ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                                <AlertTriangle className="w-3 h-3 shrink-0 text-amber-700" />
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
                                 <span>{getWorkNoticeAlert(project).badgeLabel}</span>
                               </span>
                             ) : (
                               <span className="text-slate-400 italic">รอระบุวันเข้าทำงานจริง</span>
                             )}
                           </td>
-                          <td className="p-2 border border-slate-300">{w.notes || '-'}</td>
+                          <td className="p-2.5 border border-slate-300">{w.notes || '-'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 ) : (
-                  <div className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
+                  <div className="text-sm text-slate-500 italic p-3 bg-slate-50 rounded-lg">
                     - ยังไม่มีการบันทึกหนังสือแจ้งเข้าทำงาน -
                   </div>
                 )}
@@ -727,7 +727,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
               {/* ส่งมอบงาน */}
               <div>
-                <h5 className="text-xs font-bold text-slate-700 mb-2">การส่งมอบงานแต่ละงวด:</h5>
+                <h5 className="text-sm font-bold text-slate-700 mb-2">การส่งมอบงานแต่ละงวด:</h5>
                 {project.deliveries && project.deliveries.length > 0 ? (
                   <div className="space-y-2.5">
                     {/* แจ้งเตือนเฉพาะกรณีส่งมอบเกินกำหนดสัญญาเท่านั้น */}
@@ -740,14 +740,14 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       return (
                         <div
                           key={`status-${d.id}`}
-                          className="p-3 rounded-xl border flex items-start gap-2.5 text-xs bg-rose-50/90 border-rose-300 text-rose-950"
+                          className="p-3 rounded-xl border flex items-start gap-2.5 text-sm bg-rose-50/90 border-rose-300 text-rose-950"
                         >
                           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
                           <div>
                             <span className="font-bold">
                               งวดที่ {d.installment}: พ้นกำหนดระยะเวลาตามสัญญา (เกินกำหนด {delStatus.overdueDays} วัน จนถึงวันส่งมอบ)
                             </span>
-                            <div className="text-[11px] mt-0.5 opacity-90">
+                            <div className="text-xs mt-0.5 opacity-90">
                               {delStatus.detailMessage}
                             </div>
                           </div>
@@ -755,13 +755,13 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       );
                     })}
 
-                    <table className="w-full text-xs border border-slate-300">
+                    <table className="w-full text-sm border border-slate-300">
                       <thead className="bg-slate-100 font-semibold text-slate-700">
                         <tr>
-                          <th className="p-2 border border-slate-300 text-center w-16">งวดที่</th>
-                          <th className="p-2 border border-slate-300 text-left">เลขที่หนังสือ</th>
-                          <th className="p-2 border border-slate-300 text-left">วันที่ส่งมอบจริง</th>
-                          <th className="p-2 border border-slate-300 text-left">รายละเอียดงานที่ส่งมอบ</th>
+                          <th className="p-2.5 border border-slate-300 text-center w-16">งวดที่</th>
+                          <th className="p-2.5 border border-slate-300 text-left">เลขที่หนังสือ</th>
+                          <th className="p-2.5 border border-slate-300 text-left">วันที่ส่งมอบจริง</th>
+                          <th className="p-2.5 border border-slate-300 text-left">รายละเอียดงานที่ส่งมอบ</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -772,30 +772,30 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                           );
                           return (
                             <tr key={d.id}>
-                              <td className="p-2 border border-slate-300 text-center font-bold">
+                              <td className="p-2.5 border border-slate-300 text-center font-bold">
                                 {d.installment}
                               </td>
-                              <td className="p-2 border border-slate-300">{d.bookNo || '-'}</td>
-                              <td className="p-2 border border-slate-300">
+                              <td className="p-2.5 border border-slate-300">{d.bookNo || '-'}</td>
+                              <td className="p-2.5 border border-slate-300">
                                 <div>{formatThaiDate(d.actualDeliveryDate || d.bookDate)}</div>
                                 {delStatus.hasComparison && (
                                   <span
-                                    className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                    className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-xs font-bold border ${
                                       delStatus.isWithinContract
                                         ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                                         : 'bg-rose-100 text-rose-800 border-rose-300'
                                     }`}
                                   >
                                     {delStatus.isWithinContract ? (
-                                      <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-700" />
+                                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
                                     ) : (
-                                      <AlertTriangle className="w-3 h-3 shrink-0 text-rose-700" />
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-700" />
                                     )}
                                     <span>{delStatus.label}</span>
                                   </span>
                                 )}
                               </td>
-                              <td className="p-2 border border-slate-300">
+                              <td className="p-2.5 border border-slate-300">
                                 {d.details || DEFAULT_DELIVERY_DETAILS}
                               </td>
                             </tr>
@@ -805,7 +805,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                     </table>
                   </div>
                 ) : (
-                  <div className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
+                  <div className="text-sm text-slate-500 italic p-3 bg-slate-50 rounded-lg">
                     - ยังไม่มีรายการส่งมอบงาน -
                   </div>
                 )}
@@ -827,23 +827,23 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 6. การตรวจรับงานจ้าง
               </h4>
               {project.inspections && project.inspections.length > 0 ? (
-                <table className="w-full text-xs border border-slate-300">
+                <table className="w-full text-sm border border-slate-300">
                   <thead className="bg-slate-100 font-semibold text-slate-700">
                     <tr>
-                      <th className="p-2 border border-slate-300 text-center w-16">งวดที่</th>
-                      <th className="p-2 border border-slate-300 text-left">วันที่ตรวจรับ</th>
-                      <th className="p-2 border border-slate-300 text-center w-36">ผลการตรวจรับ</th>
-                      <th className="p-2 border border-slate-300 text-left">รายละเอียดผลการตรวจรับ</th>
+                      <th className="p-2.5 border border-slate-300 text-center w-16">งวดที่</th>
+                      <th className="p-2.5 border border-slate-300 text-left">วันที่ตรวจรับ</th>
+                      <th className="p-2.5 border border-slate-300 text-center w-40">ผลการตรวจรับ</th>
+                      <th className="p-2.5 border border-slate-300 text-left">รายละเอียดผลการตรวจรับ</th>
                     </tr>
                   </thead>
                   <tbody>
                     {project.inspections.map(i => (
                       <tr key={i.id}>
-                        <td className="p-2 border border-slate-300 text-center font-bold">{i.installment}</td>
-                        <td className="p-2 border border-slate-300">{formatThaiDate(i.inspectionDate)}</td>
-                        <td className="p-2 border border-slate-300 text-center">
+                        <td className="p-2.5 border border-slate-300 text-center font-bold">{i.installment}</td>
+                        <td className="p-2.5 border border-slate-300">{formatThaiDate(i.inspectionDate)}</td>
+                        <td className="p-2.5 border border-slate-300 text-center">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
                               i.result === 'pass'
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : 'bg-rose-100 text-rose-800'
@@ -852,13 +852,13 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                             {i.result === 'pass' ? 'ตรวจรับถูกต้อง' : 'ไม่ผ่าน/แก้ไข'}
                           </span>
                         </td>
-                        <td className="p-2 border border-slate-300">{i.details || '-'}</td>
+                        <td className="p-2.5 border border-slate-300">{i.details || '-'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               ) : (
-                <div className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
+                <div className="text-sm text-slate-500 italic p-3 bg-slate-50 rounded-lg">
                   - ยังไม่มีการบันทึกผลการตรวจรับงาน -
                 </div>
               )}
@@ -881,30 +881,30 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
               {/* ฎีกาค่าจ้าง */}
               <div>
-                <h5 className="text-xs font-bold text-slate-700 mb-2">รายการฎีกาเบิกจ่ายเงินค่าจ้าง:</h5>
+                <h5 className="text-sm font-bold text-slate-700 mb-2">รายการฎีกาเบิกจ่ายเงินค่าจ้าง:</h5>
                 {project.disbursements && project.disbursements.length > 0 ? (
-                  <table className="w-full text-xs border border-slate-300">
+                  <table className="w-full text-sm border border-slate-300">
                     <thead className="bg-slate-100 font-semibold text-slate-700">
                       <tr>
-                        <th className="p-2 border border-slate-300 text-center w-16">งวดที่</th>
-                        <th className="p-2 border border-slate-300 text-left">เลขที่ฎีกา</th>
-                        <th className="p-2 border border-slate-300 text-left">วันที่จัดทำ</th>
-                        <th className="p-2 border border-slate-300 text-right">จำนวนเงิน (บาท)</th>
-                        <th className="p-2 border border-slate-300 text-center">สถานะ</th>
+                        <th className="p-2.5 border border-slate-300 text-center w-16">งวดที่</th>
+                        <th className="p-2.5 border border-slate-300 text-left">เลขที่ฎีกา</th>
+                        <th className="p-2.5 border border-slate-300 text-left">วันที่จัดทำ</th>
+                        <th className="p-2.5 border border-slate-300 text-right">จำนวนเงิน (บาท)</th>
+                        <th className="p-2.5 border border-slate-300 text-center">สถานะ</th>
                       </tr>
                     </thead>
                     <tbody>
                       {project.disbursements.map(d => (
                         <tr key={d.id}>
-                          <td className="p-2 border border-slate-300 text-center font-bold">{d.installment}</td>
-                          <td className="p-2 border border-slate-300 font-medium">{d.petitionNo}</td>
-                          <td className="p-2 border border-slate-300">{formatThaiDate(d.disbursementDate)}</td>
-                          <td className="p-2 border border-slate-300 text-right font-bold text-slate-800">
+                          <td className="p-2.5 border border-slate-300 text-center font-bold">{d.installment}</td>
+                          <td className="p-2.5 border border-slate-300 font-medium">{d.petitionNo}</td>
+                          <td className="p-2.5 border border-slate-300">{formatThaiDate(d.disbursementDate)}</td>
+                          <td className="p-2.5 border border-slate-300 text-right font-bold text-slate-800 tabular-nums">
                             {formatCurrency(d.amount)}
                           </td>
-                          <td className="p-2 border border-slate-300 text-center">
+                          <td className="p-2.5 border border-slate-300 text-center">
                             <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                                 d.status === 'paid'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : 'bg-amber-100 text-amber-800'
@@ -918,7 +918,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                     </tbody>
                   </table>
                 ) : (
-                  <div className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
+                  <div className="text-sm text-slate-500 italic p-3 bg-slate-50 rounded-lg">
                     - ยังไม่มีรายการฎีกาเบิกจ่ายเงินค่าจ้าง -
                   </div>
                 )}
@@ -926,36 +926,36 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
 
               {/* ค่าตอบแทนกรรมการ */}
               <div>
-                <h5 className="text-xs font-bold text-slate-700 mb-2">การเบิกค่าตอบแทนคณะกรรมการ:</h5>
+                <h5 className="text-sm font-bold text-slate-700 mb-2">การเบิกค่าตอบแทนคณะกรรมการ:</h5>
                 {project.remunerations && project.remunerations.length > 0 ? (
-                  <table className="w-full text-xs border border-slate-300">
+                  <table className="w-full text-sm border border-slate-300">
                     <thead className="bg-slate-100 font-semibold text-slate-700">
                       <tr>
-                        <th className="p-2 border border-slate-300 text-left">รายการค่าตอบแทน</th>
-                        <th className="p-2 border border-slate-300 text-left">ผู้รับเงิน</th>
-                        <th className="p-2 border border-slate-300 text-right">จำนวนเงิน (บาท)</th>
-                        <th className="p-2 border border-slate-300 text-left">เลขที่ฎีกา / หมายเหตุ</th>
-                        <th className="p-2 border border-slate-300 text-center">สถานะ</th>
+                        <th className="p-2.5 border border-slate-300 text-left">รายการค่าตอบแทน</th>
+                        <th className="p-2.5 border border-slate-300 text-left">ผู้รับเงิน</th>
+                        <th className="p-2.5 border border-slate-300 text-right">จำนวนเงิน (บาท)</th>
+                        <th className="p-2.5 border border-slate-300 text-left">เลขที่ฎีกา / หมายเหตุ</th>
+                        <th className="p-2.5 border border-slate-300 text-center">สถานะ</th>
                       </tr>
                     </thead>
                     <tbody>
                       {project.remunerations.map(r => (
                         <tr key={r.id}>
-                          <td className="p-2 border border-slate-300 font-medium">{r.title}</td>
-                          <td className="p-2 border border-slate-300">{r.payeeName || '-'}</td>
-                          <td className="p-2 border border-slate-300 text-right font-bold text-slate-800">
+                          <td className="p-2.5 border border-slate-300 font-medium">{r.title}</td>
+                          <td className="p-2.5 border border-slate-300">{r.payeeName || '-'}</td>
+                          <td className="p-2.5 border border-slate-300 text-right font-bold text-slate-800 tabular-nums">
                             {r.status === 'not_eligible' ? '-' : formatCurrency(r.amount)}
                           </td>
-                          <td className="p-2 border border-slate-300">
+                          <td className="p-2.5 border border-slate-300">
                             {r.status === 'not_eligible'
                               ? r.remarks
                                 ? `หมายเหตุ: ${r.remarks}`
                                 : '-'
                               : r.petitionNo || '-'}
                           </td>
-                          <td className="p-2 border border-slate-300 text-center">
+                          <td className="p-2.5 border border-slate-300 text-center">
                             <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                                 r.status === 'paid'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : r.status === 'not_eligible'
@@ -975,10 +975,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                     </tbody>
                     <tfoot className="bg-slate-50 font-bold">
                       <tr>
-                        <td colSpan={2} className="p-2 border border-slate-300 text-right">
+                        <td colSpan={2} className="p-2.5 border border-slate-300 text-right">
                           รวมค่าตอบแทนทั้งหมด:
                         </td>
-                        <td className="p-2 border border-slate-300 text-right text-emerald-800">
+                        <td className="p-2.5 border border-slate-300 text-right text-emerald-800 tabular-nums">
                           {formatCurrency(
                             project.remunerations
                               .filter(r => r.status !== 'not_eligible')
@@ -986,12 +986,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                           )}{' '}
                           บ.
                         </td>
-                        <td colSpan={2} className="p-2 border border-slate-300" />
+                        <td colSpan={2} className="p-2.5 border border-slate-300" />
                       </tr>
                     </tfoot>
                   </table>
                 ) : (
-                  <div className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
+                  <div className="text-sm text-slate-500 italic p-3 bg-slate-50 rounded-lg">
                     - ยังไม่มีรายการเบิกค่าตอบแทนกรรมการ -
                   </div>
                 )}
