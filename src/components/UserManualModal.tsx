@@ -1,14 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
   BookOpen,
   ShieldCheck,
   HardHat,
   Printer,
-  Download
+  Download,
+  Code2,
+  Copy,
+  Check,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { downloadSampleExcelTemplate } from '../utils/excelExport';
 import { UserProfile } from '../types/project';
+import {
+  LATEST_FULL_GAS_CODE,
+  LATEST_GAS_CHANGELOG,
+  LATEST_GAS_UPDATED_AT,
+  LATEST_GAS_VERSION
+} from '../data/appsScriptCode';
 
 interface UserManualModalProps {
   onClearAllData?: () => void;
@@ -17,9 +28,38 @@ interface UserManualModalProps {
   currentUser?: UserProfile;
 }
 
-export const UserManualModal: React.FC<UserManualModalProps> = ({
-  currentUser
-}) => {
+export const UserManualModal: React.FC<UserManualModalProps> = () => {
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [showFullCode, setShowFullCode] = useState(true);
+
+  const handleCopyGasCode = async () => {
+    try {
+      await navigator.clipboard.writeText(LATEST_FULL_GAS_CODE);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2200);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = LATEST_FULL_GAS_CODE;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2200);
+    }
+  };
+
+  const handleDownloadGasCode = () => {
+    const blob = new Blob([LATEST_FULL_GAS_CODE], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Code_${LATEST_GAS_VERSION}.gs.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
@@ -81,6 +121,125 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
             </ul>
           </div>
         </div>
+      </div>
+
+      {/* Google Apps Script (Code.gs) Canonical Repository Section */}
+      <div className="bg-white p-6 rounded-3xl border border-emerald-200/90 shadow-xs space-y-4 text-xs no-print">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-2xl shrink-0">
+              <Code2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 font-heading">
+                  โค้ด Google Apps Script (Code.gs) เวอร์ชันล่าสุด
+                </h3>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-700 text-white font-mono text-[11px] font-bold">
+                  {LATEST_GAS_VERSION}
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  อัปเดตล่าสุด: {LATEST_GAS_UPDATED_AT}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                ศูนย์รวมโค้ด <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-slate-700">Code.gs</code> ฉบับสมบูรณ์ สามารถคัดลอกวางทับของเดิมได้ทันทีเมื่อมีการอัปเดตฟังก์ชันใหม่
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyGasCode}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+            >
+              {copiedCode ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>คัดลอกโค้ดทั้งหมดแล้ว</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>คัดลอกโค้ด (วางทับ Code.gs)</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadGasCode}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold transition cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-sky-700" />
+              <span>ดาวน์โหลดไฟล์โค้ด</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowFullCode(prev => !prev)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer"
+            >
+              {showFullCode ? (
+                <>
+                  <ChevronUp className="w-4 h-4" />
+                  <span>ซ่อนโค้ด</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-4 h-4" />
+                  <span>แสดงโค้ด</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
+            <div className="font-bold text-emerald-950 text-xs">
+              รายการอัปเดตในเวอร์ชัน {LATEST_GAS_VERSION}
+            </div>
+            <ul className="space-y-1.5 text-emerald-900/90">
+              {LATEST_GAS_CHANGELOG.map((item, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-sky-50/60 border border-sky-200/80 space-y-2">
+            <div className="font-bold text-sky-950 text-xs">
+              ขั้นตอนการอัปเดตวางทับไฟล์เดิม (ใช้ URL เดิมได้ทันที)
+            </div>
+            <ol className="list-decimal list-inside space-y-1 text-sky-900/90">
+              <li>
+                เปิดโปรเจกต์ Google Apps Script เดิม แล้วเปิดไฟล์ <code className="font-mono bg-white px-1 rounded border border-sky-200">Code.gs</code>
+              </li>
+              <li>
+                กดปุ่ม <strong>คัดลอกโค้ด (วางทับ Code.gs)</strong> ด้านบน แล้วลบโค้ดเดิมทั้งหมดและวางทับลงไป (Ctrl+A แล้ว Ctrl+V) จากนั้นกดบันทึก
+              </li>
+              <li>
+                กด <strong>Deploy → Manage deployments → กดรูปดินสอ (Edit) → เลือก Version: New version → กด Deploy</strong>
+              </li>
+            </ol>
+          </div>
+        </div>
+
+        {showFullCode && (
+          <div className="rounded-2xl overflow-hidden border border-slate-800 shadow-inner">
+            <div className="px-4 py-2 bg-slate-800 text-slate-300 flex items-center justify-between text-[11px] font-mono">
+              <span>Code.gs ({LATEST_GAS_VERSION}) — พร้อมคัดลอกวางทับทั้งหมด</span>
+              <span>{LATEST_FULL_GAS_CODE.split('\n').length} บรรทัด</span>
+            </div>
+            <pre className="bg-slate-900 text-slate-100 p-4 text-[11px] leading-relaxed overflow-auto max-h-96 font-mono">
+              {LATEST_FULL_GAS_CODE}
+            </pre>
+          </div>
+        )}
       </div>
 
       {/* Guide Content Sections */}
@@ -182,7 +341,7 @@ export const UserManualModal: React.FC<UserManualModalProps> = ({
               },
               {
                 title: 'สำรองข้อมูล Google Sheet & Drive อัตโนมัติ',
-                desc: 'ซิงค์ข้อมูลทะเบียนโครงการและแนบไฟล์เข้าคลังเอกสาร Google Drive อัตโนมัติ'
+                desc: 'ซิงค์ข้อมูลทะเบียนโครงการ สร้างโฟลเดอร์แยกตามรหัสโครงการ และสั่งย้ายไฟล์ลงถังขยะ Drive ได้โดยตรง'
               }
             ].map((test, idx) => (
               <div key={idx} className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">

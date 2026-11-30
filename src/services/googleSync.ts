@@ -130,13 +130,74 @@ export async function syncProjectsToGoogleSheet(
   }
 }
 
+export interface DriveUploadOptions {
+  folderName?: string;
+  projectCode?: string;
+  subFolderName?: string;
+}
+
+export interface DriveUploadResult {
+  fileName: string;
+  fileUrl: string;
+  fileId?: string;
+  folderId?: string;
+  folderName?: string;
+  fallbackLocal?: boolean;
+}
+
+/**
+ * Extract Google Drive file ID from common Drive/Docs URLs
+ */
+export function extractGoogleDriveFileId(url?: string): string {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (!trimmed || trimmed.startsWith('blob:') || trimmed.startsWith('data:')) return '';
+
+  const patterns = [
+    /\/file\/d\/([a-zA-Z0-9_-]{10,})/,
+    /\/d\/([a-zA-Z0-9_-]{10,})/,
+    /[?&]id=([a-zA-Z0-9_-]{10,})/
+  ];
+
+  for (const re of patterns) {
+    const match = trimmed.match(re);
+    if (match?.[1]) return match[1];
+  }
+  return '';
+}
+
+/**
+ * Sanitize folder name for Google Drive subfolder creation (e.g. projectCode)
+ */
+export function sanitizeDriveFolderName(name?: string): string {
+  if (!name) return '';
+  return String(name)
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, ' ')
+    .slice(0, 120);
+}
+
 /**
  * Upload an attachment file to Google Drive via Google Apps Script
+ * Automatically passes projectCode / subFolderName so GAS creates/uses a dedicated folder per project code
  */
 export async function uploadFileToGoogleDrive(
   file: File,
-  folderName: string = DEFAULT_DRIVE_FOLDER_NAME
-): Promise<{ fileName: string; fileUrl: string; fileId?: string }> {
+  folderNameOrOptions: string | DriveUploadOptions = DEFAULT_DRIVE_FOLDER_NAME
+): Promise<DriveUploadResult> {
+  const options: DriveUploadOptions =
+    typeof folderNameOrOptions === 'string'
+      ? { folderName: folderNameOrOptions }
+      : folderNameOrOptions || {};
+
+  const projectCodeClean = sanitizeDriveFolderName(options.projectCode);
+  const subFolderClean = sanitizeDriveFolderName(options.subFolderName || options.projectCode);
+  const folderName =
+    subFolderClean ||
+    sanitizeDriveFolderName(options.folderName) ||
+    DEFAULT_DRIVE_FOLDER_NAME;
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
@@ -157,7 +218,9 @@ export async function uploadFileToGoogleDrive(
             mimeType: file.type || 'application/pdf',
             fileData: base64Data,
             folderId: DEFAULT_DRIVE_FOLDER_ID,
-            folderName
+            folderName,
+            subFolderName: subFolderClean,
+            projectCode: projectCodeClean
           }),
           redirect: 'follow'
         });
@@ -165,26 +228,118 @@ export async function uploadFileToGoogleDrive(
         if (response.ok) {
           const result = await response.json();
           if (result && result.status === 'success' && result.fileUrl) {
+            const resolvedId =
+              (typeof result.fileId === 'string' && result.fileId.trim()) ||
+              extractGoogleDriveFileId(result.fileUrl) ||
+              undefined;
             resolve({
               fileName: file.name,
               fileUrl: result.fileUrl,
-              fileId: result.fileId
+              fileId: resolvedId,
+              folderId: result.folderId,
+              folderName: result.folderName || subFolderClean || folderName,
+              fallbackLocal: false
             });
             return;
           }
         }
 
         const blobUrl = URL.createObjectURL(file);
-        resolve({ fileName: file.name, fileUrl: blobUrl });
+        resolve({ fileName: file.name, fileUrl: blobUrl, fallbackLocal: true });
       } catch (err) {
         console.warn('Drive upload network error, fallback to blob URL:', err);
         const blobUrl = URL.createObjectURL(file);
-        resolve({ fileName: file.name, fileUrl: blobUrl });
+        resolve({ fileName: file.name, fileUrl: blobUrl, fallbackLocal: true });
       }
     };
 
     reader.onerror = error => reject(error);
   });
+}
+
+/**
+ * Move an uploaded attachment file in Google Drive to Trash (setTrashed(true)) via Google Apps Script
+ */
+export async function trashFileInGoogleDrive(params: {
+  fileId?: string;
+  fileUrl?: string;
+  fileName?: string;
+}): Promise<{
+  success: boolean;
+  trashed?: boolean;
+  fileId?: string;
+  fileName?: string;
+  needsScriptUpdate?: boolean;
+  error?: string;
+}> {
+  const resolvedId =
+    (params.fileId && params.fileId.trim()) || extractGoogleDriveFileId(params.fileUrl);
+
+  if (!resolvedId) {
+    return {
+      success: false,
+      error: 'ไม่พบรหัสไฟล์ Google Drive (File ID) ของรายการนี้'
+    };
+  }
+
+  try {
+    const response = await fetch(DEFAULT_GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify({
+        action: 'trashFile',
+        fileId: resolvedId,
+        fileUrl: params.fileUrl || '',
+        fileName: params.fileName || ''
+      }),
+      redirect: 'follow'
+    });
+
+    if (response.ok) {
+      const text = await response.text();
+      try {
+        const json = JSON.parse(text);
+        if (json && json.status === 'success') {
+          return {
+            success: true,
+            trashed: json.trashed !== false,
+            fileId: json.fileId || resolvedId,
+            fileName: json.fileName || params.fileName
+          };
+        }
+        const msg = String(json?.message || json?.error || '');
+        if (msg.toLowerCase().includes('unknown') && msg.toLowerCase().includes('action')) {
+          return {
+            success: false,
+            needsScriptUpdate: true,
+            error: 'Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันย้ายไฟล์ไปถังขยะ (trashFile)'
+          };
+        }
+        return {
+          success: false,
+          error: msg || 'Google Drive ปฏิเสธการย้ายไฟล์ไปถังขยะ'
+        };
+      } catch {
+        if (text.toLowerCase().includes('unknown') && text.toLowerCase().includes('action')) {
+          return {
+            success: false,
+            needsScriptUpdate: true,
+            error: 'Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันย้ายไฟล์ไปถังขยะ (trashFile)'
+          };
+        }
+        return { success: false, error: 'รูปแบบผลลัพธ์จาก Google Apps Script ไม่ถูกต้อง' };
+      }
+    }
+
+    return { success: false, error: `HTTP ${response.status}: ${response.statusText}` };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: `สั่งย้ายไฟล์ไปถังขยะล้มเหลว: ${err?.message || 'ข้อผิดพลาดเครือข่าย'}`
+    };
+  }
 }
 
 /**
@@ -818,5 +973,136 @@ function writeRepairRequestsToSheet_(items, sheetName) {
 
   return items.length;
 }`;
+
+/**
+ * Copy-paste Google Apps Script add-on snippet for:
+ * 1) Creating per-projectCode subfolders in Google Drive on uploadFile
+ * 2) Moving Drive files to Trash (setTrashed(true)) via trashFile
+ */
+export const DRIVE_FOLDER_TRASH_GAS_SNIPPET = `// =========================================================================
+// ส่วนเสริม Google Apps Script สำหรับจัดการโฟลเดอร์แยกตามรหัสโครงการ และย้ายไฟล์ไปถังขยะ
+// =========================================================================
+// วิธีติดตั้งในไฟล์ Code.gs ของโปรเจกต์ Google Apps Script เดิม:
+// 1) ในฟังก์ชัน doPost(e) ให้แก้/เพิ่มเคส uploadFile และเพิ่มเคส trashFile ก่อนบรรทัด return Unknown POST action:
+//    if (action === 'uploadFile') {
+//      return handleUploadFileByProjectCode_(payload);
+//    }
+//    if (action === 'trashFile') {
+//      return handleTrashDriveFile_(payload);
+//    }
+//
+// 2) วางฟังก์ชันด้านล่างต่อท้ายไฟล์ Code.gs
+// 3) กด Deploy > Manage deployments > แก้ไข (รูปดินสอ) > Version: New version > กด Deploy
+// =========================================================================
+
+var ROOT_DRIVE_FOLDER_ID_ = '${DEFAULT_DRIVE_FOLDER_ID}';
+var ROOT_DRIVE_FOLDER_NAME_ = '${DEFAULT_DRIVE_FOLDER_NAME}';
+
+function driveJsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function sanitizeDriveSubfolderName_(name) {
+  return String(name || '')
+    .trim()
+    .replace(/[\\\\/:*?"<>|]/g, '-')
+    .replace(/\\s+/g, ' ')
+    .slice(0, 120);
+}
+
+function getOrCreateDriveSubfolder_(parentFolder, subFolderName) {
+  var clean = sanitizeDriveSubfolderName_(subFolderName);
+  if (!clean || clean === ROOT_DRIVE_FOLDER_NAME_) {
+    return parentFolder;
+  }
+  var existing = parentFolder.getFoldersByName(clean);
+  if (existing.hasNext()) {
+    return existing.next();
+  }
+  return parentFolder.createFolder(clean);
+}
+
+function handleUploadFileByProjectCode_(payload) {
+  try {
+    var rootFolderId = (payload && payload.folderId) || ROOT_DRIVE_FOLDER_ID_;
+    var parentFolder;
+    try {
+      parentFolder = DriveApp.getFolderById(rootFolderId);
+    } catch (e) {
+      var byName = DriveApp.getFoldersByName(ROOT_DRIVE_FOLDER_NAME_);
+      parentFolder = byName.hasNext() ? byName.next() : DriveApp.createFolder(ROOT_DRIVE_FOLDER_NAME_);
+    }
+
+    var rawSub = (payload && (payload.subFolderName || payload.projectCode || payload.folderName)) || '';
+    var targetFolder = getOrCreateDriveSubfolder_(parentFolder, rawSub);
+
+    var fileName = (payload && payload.fileName) || ('file_' + Date.now());
+    var mimeType = (payload && payload.mimeType) || 'application/octet-stream';
+    var bytes = Utilities.base64Decode((payload && payload.fileData) || '');
+    var blob = Utilities.newBlob(bytes, mimeType, fileName);
+
+    var createdFile = targetFolder.createFile(blob);
+    try {
+      createdFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (shareErr) {
+      // กรณีบัญชีองค์กรจำกัดสิทธิ์การแชร์สาธารณะ ยังคงบันทึกไฟล์สำเร็จตามปกติ
+    }
+
+    return driveJsonOut_({
+      status: 'success',
+      fileId: createdFile.getId(),
+      fileUrl: createdFile.getUrl(),
+      fileName: createdFile.getName(),
+      folderId: targetFolder.getId(),
+      folderName: targetFolder.getName()
+    });
+  } catch (err) {
+    return driveJsonOut_({
+      status: 'error',
+      message: 'อัปโหลดไฟล์เข้า Google Drive ไม่สำเร็จ: ' + (err && err.message ? err.message : err)
+    });
+  }
+}
+
+function extractDriveFileIdGas_(fileId, fileUrl) {
+  if (fileId && String(fileId).trim()) return String(fileId).trim();
+  var u = String(fileUrl || '').trim();
+  var m = u.match(/\\/file\\/d\\/([a-zA-Z0-9_-]{10,})/) ||
+          u.match(/\\/d\\/([a-zA-Z0-9_-]{10,})/) ||
+          u.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  return m ? m[1] : '';
+}
+
+function handleTrashDriveFile_(payload) {
+  try {
+    var fileId = extractDriveFileIdGas_(payload && payload.fileId, payload && payload.fileUrl);
+    if (!fileId) {
+      return driveJsonOut_({
+        status: 'error',
+        message: 'ไม่พบรหัสไฟล์ Google Drive (fileId)'
+      });
+    }
+
+    var file = DriveApp.getFileById(fileId);
+    var name = file.getName();
+    file.setTrashed(true);
+
+    return driveJsonOut_({
+      status: 'success',
+      trashed: true,
+      fileId: fileId,
+      fileName: name,
+      message: 'ย้ายไฟล์ไปยังถังขยะ Google Drive เรียบร้อยแล้ว'
+    });
+  } catch (err) {
+    return driveJsonOut_({
+      status: 'error',
+      message: 'ไม่สามารถย้ายไฟล์ไปถังขยะ Google Drive ได้: ' + (err && err.message ? err.message : err)
+    });
+  }
+}`;
+
 
 

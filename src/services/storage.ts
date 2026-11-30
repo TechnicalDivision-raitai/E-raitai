@@ -3,6 +3,10 @@ import { CURRENT_USER, INITIAL_PROJECTS } from '../data/mockData';
 
 import {
   DEFAULT_GOOGLE_SCRIPT_URL,
+  DriveUploadOptions,
+  DriveUploadResult,
+  extractGoogleDriveFileId,
+  trashFileInGoogleDrive,
   uploadFileToGoogleDrive
 } from './googleSync';
 
@@ -42,9 +46,14 @@ export const INITIAL_REPAIR_REQUESTS: RepairRequest[] = [
   }
 ];
 
-export async function uploadFileToDrive(file: File): Promise<{ fileName: string; fileUrl: string }> {
-  return uploadFileToGoogleDrive(file);
+export async function uploadFileToDrive(
+  file: File,
+  folderNameOrOptions?: string | DriveUploadOptions
+): Promise<DriveUploadResult> {
+  return uploadFileToGoogleDrive(file, folderNameOrOptions);
 }
+
+export { trashFileInGoogleDrive, extractGoogleDriveFileId };
 
 export function getStoredProjects(): Project[] {
   try {

@@ -29,6 +29,8 @@ export interface AttachmentFile {
   category: 'approval_request' | 'tor' | 'order' | 'contract' | 'notice' | 'delivery' | 'inspection' | 'disbursement' | 'remuneration' | 'project_record' | 'other';
   uploadDate: string;
   url?: string;
+  driveFileId?: string;
+  driveFolderName?: string;
 }
 
 export interface ProjectCoordinatePoint {
@@ -47,6 +49,8 @@ export interface ProjectArchiveAttachment {
   uploadDate: string;
   url?: string;
   previewDataUrl?: string;
+  driveFileId?: string;
+  driveFolderName?: string;
 }
 
 export interface ProjectArchiveRecord {
@@ -283,6 +287,8 @@ export interface RepairAttachment {
   url?: string;
   previewDataUrl?: string;
   uploadDate: string;
+  driveFileId?: string;
+  driveFolderName?: string;
 }
 
 export interface RepairRequest {

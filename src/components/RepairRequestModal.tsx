@@ -25,6 +25,7 @@ import {
 } from '../types/project';
 import { AutoSuggestInput } from './AutoSuggestInput';
 import { uploadFileToDrive } from '../services/storage';
+import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
 import { createImagePreviewDataUrl } from './ProjectRecordsView';
 import { getCurrentThaiFiscalYear } from '../utils/thaiDate';
 import {
@@ -170,9 +171,11 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const targetFolder = formData.requestCode?.trim() || 'คำร้องซ่อมแซม';
+
     Swal.fire({
       title: 'กำลังอัปโหลดไฟล์แนบ...',
-      text: 'ระบบกำลังสร้างภาพตัวอย่างและอัปโหลดไปยัง Google Drive',
+      text: `ระบบกำลังสร้างภาพตัวอย่างและอัปโหลดเข้าโฟลเดอร์ Drive: ${targetFolder}`,
       allowOutsideClick: false,
       didOpen: () => Swal.showLoading()
     });
@@ -182,7 +185,10 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
       try {
         const [previewDataUrl, driveRes] = await Promise.all([
           createImagePreviewDataUrl(file),
-          uploadFileToDrive(file)
+          uploadFileToDrive(file, {
+            projectCode: formData.requestCode,
+            subFolderName: formData.requestCode
+          })
         ]);
         uploaded.push({
           id: `rep-att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -192,6 +198,8 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
           stage: uploadStage,
           caption: '',
           url: driveRes.fileUrl,
+          driveFileId: driveRes.fileId,
+          driveFolderName: driveRes.folderName || targetFolder,
           previewDataUrl,
           uploadDate: new Date().toISOString().split('T')[0]
         });
@@ -209,8 +217,8 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
     Swal.fire({
       icon: 'success',
       title: 'อัปโหลดสำเร็จ',
-      text: `เพิ่มไฟล์ประกอบจำนวน ${uploaded.length} รายการเรียบร้อยแล้ว`,
-      timer: 1300,
+      text: `เพิ่มไฟล์ประกอบจำนวน ${uploaded.length} รายการเข้าโฟลเดอร์ "${targetFolder}" เรียบร้อยแล้ว`,
+      timer: 1500,
       showConfirmButton: false
     });
   };
@@ -264,10 +272,19 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
   };
 
   const handleRemoveAttachment = (attId: string) => {
-    setFormData(prev => ({
-      ...prev,
-      attachments: (prev.attachments || []).filter(a => a.id !== attId)
-    }));
+    const targetAtt = (formData.attachments || []).find(a => a.id === attId);
+    void confirmAndTrashDriveAttachment({
+      fileName: targetAtt?.name,
+      fileUrl: targetAtt?.url,
+      driveFileId: targetAtt?.driveFileId,
+      folderName: targetAtt?.driveFolderName || formData.requestCode,
+      onRemoveFromState: () => {
+        setFormData(prev => ({
+          ...prev,
+          attachments: (prev.attachments || []).filter(a => a.id !== attId)
+        }));
+      }
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {

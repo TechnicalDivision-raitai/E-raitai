@@ -32,6 +32,7 @@ import {
 } from '../types/project';
 import { formatThaiDate, formatThaiDateTime } from '../utils/thaiDate';
 import { uploadFileToDrive } from '../services/storage';
+import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
 
 interface ProjectRecordsViewProps {
   projects: Project[];
@@ -354,9 +355,11 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
 
+    const targetFolder = editingProject?.projectCode?.trim() || 'เอกสารโครงการ';
+
     Swal.fire({
       title: 'กำลังอัปโหลดรูปภาพ/ไฟล์โครงการ...',
-      text: 'ระบบกำลังสร้างตัวอย่างรูปภาพและสำรองไฟล์ขึ้น Google Drive',
+      text: `ระบบกำลังสร้างตัวอย่างรูปภาพและอัปโหลดเข้าโฟลเดอร์ Drive: ${targetFolder}`,
       allowOutsideClick: false,
       didOpen: () => {
         Swal.showLoading();
@@ -369,7 +372,10 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
       try {
         const [previewDataUrl, driveRes] = await Promise.all([
           createImagePreviewDataUrl(file),
-          uploadFileToDrive(file)
+          uploadFileToDrive(file, {
+            projectCode: editingProject?.projectCode,
+            subFolderName: editingProject?.projectCode
+          })
         ]);
 
         uploadedItems.push({
@@ -381,6 +387,8 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
           caption: '',
           uploadDate: new Date().toISOString().split('T')[0],
           url: driveRes.fileUrl,
+          driveFileId: driveRes.fileId,
+          driveFolderName: driveRes.folderName || targetFolder,
           previewDataUrl
         });
       } catch (err) {
@@ -398,9 +406,24 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
     Swal.fire({
       icon: 'success',
       title: 'แนบไฟล์สำเร็จ',
-      text: `เพิ่มไฟล์/รูปภาพโครงการจำนวน ${uploadedItems.length} รายการเรียบร้อยแล้ว`,
-      timer: 1300,
+      text: `เพิ่มไฟล์/รูปภาพโครงการจำนวน ${uploadedItems.length} รายการเข้าโฟลเดอร์ "${targetFolder}" เรียบร้อยแล้ว`,
+      timer: 1500,
       showConfirmButton: false
+    });
+  };
+
+  const handleDeleteDraftArchiveFile = (file: ProjectArchiveAttachment) => {
+    void confirmAndTrashDriveAttachment({
+      fileName: file.name,
+      fileUrl: file.url,
+      driveFileId: file.driveFileId,
+      folderName: file.driveFolderName || editingProject?.projectCode,
+      onRemoveFromState: () => {
+        setDraftRecord(prev => ({
+          ...prev,
+          files: (prev.files || []).filter(f => f.id !== file.id)
+        }));
+      }
     });
   };
 
@@ -1201,14 +1224,9 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                               />
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setDraftRecord(prev => ({
-                                    ...prev,
-                                    files: (prev.files || []).filter(f => f.id !== file.id)
-                                  }))
-                                }
+                                onClick={() => handleDeleteDraftArchiveFile(file)}
                                 className="absolute top-2 right-2 p-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white shadow-xs cursor-pointer"
-                                title="ลบไฟล์นี้"
+                                title="ลบไฟล์นี้ / ย้ายไปถังขยะ Google Drive"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1221,14 +1239,9 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                               </span>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setDraftRecord(prev => ({
-                                    ...prev,
-                                    files: (prev.files || []).filter(f => f.id !== file.id)
-                                  }))
-                                }
+                                onClick={() => handleDeleteDraftArchiveFile(file)}
                                 className="absolute top-2 right-2 p-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white shadow-xs cursor-pointer"
-                                title="ลบไฟล์นี้"
+                                title="ลบไฟล์นี้ / ย้ายไปถังขยะ Google Drive"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

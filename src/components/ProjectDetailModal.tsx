@@ -23,7 +23,8 @@ import {
   Navigation,
   Signpost,
   Image as ImageIcon,
-  Compass
+  Compass,
+  Trash2
 } from 'lucide-react';
 import {
   hasValidCoord,
@@ -47,6 +48,8 @@ import {
   hasWorkNoticeRecordData
 } from '../utils/thaiDate';
 import { STATUS_LABELS } from '../utils/excelExport';
+import { ProjectArchiveAttachment } from '../types/project';
+import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
 
 interface ProjectDetailModalProps {
   project: Project | null;
@@ -62,7 +65,9 @@ const SectionAttachments: React.FC<{
   attachments?: AttachmentFile[];
   categories: AttachmentFile['category'][];
   title?: string;
-}> = ({ attachments, categories, title }) => {
+  canDelete?: boolean;
+  onDeleteAttachment?: (att: AttachmentFile) => void;
+}> = ({ attachments, categories, title, canDelete, onDeleteAttachment }) => {
   const filtered = (attachments || []).filter(a => categories.includes(a.category));
   if (!filtered.length) return null;
 
@@ -84,20 +89,33 @@ const SectionAttachments: React.FC<{
             <span className="truncate text-slate-800 font-medium" title={att.name}>
               {att.name}
             </span>
-            {att.url ? (
-              <a
-                href={att.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition shadow-xs"
-                title="คลิกเพื่อเปิดดูไฟล์ใน Google Drive"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span>เปิดดู Drive</span>
-              </a>
-            ) : (
-              <span className="text-[10px] text-slate-400">ไม่มีลิงก์</span>
-            )}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {att.url ? (
+                <a
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition shadow-xs"
+                  title="คลิกเพื่อเปิดดูไฟล์ใน Google Drive"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>เปิดดู Drive</span>
+                </a>
+              ) : (
+                <span className="text-[10px] text-slate-400">ไม่มีลิงก์</span>
+              )}
+              {canDelete && onDeleteAttachment && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteAttachment(att)}
+                  className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 border border-rose-200 rounded-md text-[11px] font-semibold shrink-0 inline-flex items-center gap-1 transition cursor-pointer"
+                  title="ลบไฟล์ / สั่งย้ายไปถังขยะ Google Drive"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>ลบ</span>
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>
@@ -123,6 +141,53 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   }, [isOpen, initialTab]);
 
   if (!isOpen || !project) return null;
+
+  const canDeleteAttachments = currentUser.role === 'admin' && Boolean(onUpdateProject);
+
+  const handleDeleteAttachment = (att: AttachmentFile) => {
+    if (!onUpdateProject) return;
+    void confirmAndTrashDriveAttachment({
+      fileName: att.name,
+      fileUrl: att.url,
+      driveFileId: att.driveFileId,
+      folderName: att.driveFolderName || project.projectCode,
+      onRemoveFromState: () => {
+        const remaining = (project.attachments || []).filter(a => a.id !== att.id);
+        const nextFileUrl =
+          att.url && project.fileUrl === att.url ? remaining[0]?.url : project.fileUrl;
+        const nextFileName =
+          att.url && project.fileUrl === att.url ? remaining[0]?.name : project.fileName;
+        onUpdateProject({
+          ...project,
+          attachments: remaining,
+          fileUrl: nextFileUrl,
+          fileName: nextFileName,
+          updatedAt: new Date().toISOString()
+        });
+      }
+    });
+  };
+
+  const handleDeleteArchiveFile = (file: ProjectArchiveAttachment) => {
+    if (!onUpdateProject) return;
+    void confirmAndTrashDriveAttachment({
+      fileName: file.name,
+      fileUrl: file.url,
+      driveFileId: file.driveFileId,
+      folderName: file.driveFolderName || project.projectCode,
+      onRemoveFromState: () => {
+        onUpdateProject({
+          ...project,
+          projectRecord: {
+            ...(project.projectRecord || {}),
+            files: (project.projectRecord?.files || []).filter(f => f.id !== file.id),
+            updatedAt: formatThaiDateTime()
+          },
+          updatedAt: new Date().toISOString()
+        });
+      }
+    });
+  };
 
   const remaining = getDaysRemaining(project.endDate);
   const isInspectedOrCompleted =
@@ -412,6 +477,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['approval_request', 'other', 'project_record']}
                 title="เอกสารแนบข้อมูลทั่วไปและหนังสือขออนุมัติโครงการ"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -492,6 +559,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['tor']}
                 title="เอกสารแนบ TOR และราคากลาง"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -583,6 +652,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['order']}
                 title="เอกสารแนบคำสั่งแต่งตั้ง"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -658,6 +729,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['contract']}
                 title="เอกสารแนบสัญญาจ้าง"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -816,6 +889,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['notice', 'delivery']}
                 title="เอกสารแนบการดำเนินงานและส่งมอบงาน"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -868,6 +943,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['inspection']}
                 title="เอกสารแนบการตรวจรับงานจ้าง"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -1003,6 +1080,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 attachments={project.attachments}
                 categories={['disbursement', 'remuneration']}
                 title="เอกสารแนบฎีกาและการเบิกจ่าย"
+                canDelete={canDeleteAttachments}
+                onDeleteAttachment={handleDeleteAttachment}
               />
             </section>
           )}
@@ -1176,17 +1255,30 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                             <span className="font-medium text-slate-700 truncate">
                               {file.caption || file.name}
                             </span>
-                            {file.url && (
-                              <a
-                                href={file.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 no-print"
-                              >
-                                <ExternalLink className="w-3 h-3" />
-                                <span>เปิดดู</span>
-                              </a>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0 no-print">
+                              {file.url && (
+                                <a
+                                  href={file.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>เปิดดู</span>
+                                </a>
+                              )}
+                              {canDeleteAttachments && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteArchiveFile(file)}
+                                  className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  title="ลบไฟล์ / สั่งย้ายไปถังขยะ Google Drive"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>ลบ</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );

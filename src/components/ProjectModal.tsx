@@ -22,7 +22,8 @@ import {
   Signpost,
   Image as ImageIcon,
   Compass,
-  Link2
+  Link2,
+  Folder
 } from 'lucide-react';
 import {
   Project,
@@ -54,6 +55,10 @@ import {
   hasWorkNoticeRecordData
 } from '../utils/thaiDate';
 import { uploadFileToDrive } from '../services/storage';
+import {
+  confirmAndTrashDriveAttachment,
+  showDriveGasScriptModal
+} from '../utils/driveTrashHelper';
 import { findMissingProjectCodes } from '../utils/projectCodeUtils';
 import { AutoSuggestInput } from './AutoSuggestInput';
 import {
@@ -1300,14 +1305,16 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     }));
   };
 
-  // File Upload Helper with Google Drive integration
+  // File Upload Helper with Google Drive integration (per-projectCode subfolder)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, category: AttachmentFile['category']) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const targetFolder = formData.projectCode?.trim() || 'เอกสารโครงการ';
+
     Swal.fire({
       title: 'กำลังอัปโหลดไฟล์แนบ...',
-      text: 'กรุณารอสักครู่ ระบบกำลังส่งไฟล์ขึ้น Google Drive / คลาวด์เอกสาร',
+      text: `ระบบกำลังสร้าง/อัปโหลดเข้าโฟลเดอร์ Drive: ${targetFolder}`,
       allowOutsideClick: false,
       didOpen: () => {
         Swal.showLoading();
@@ -1318,7 +1325,10 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
     for (const file of Array.from(files)) {
       try {
-        const driveRes = await uploadFileToDrive(file);
+        const driveRes = await uploadFileToDrive(file, {
+          projectCode: formData.projectCode,
+          subFolderName: formData.projectCode
+        });
         newAttachments.push({
           id: `att-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
           name: file.name,
@@ -1326,6 +1336,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           type: file.type || 'application/pdf',
           category,
           url: driveRes.fileUrl,
+          driveFileId: driveRes.fileId,
+          driveFolderName: driveRes.folderName || targetFolder,
           uploadDate: new Date().toISOString().split('T')[0]
         });
       } catch (err) {
@@ -1340,11 +1352,13 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       fileName: newAttachments[0]?.name || prev.fileName
     }));
 
+    e.target.value = '';
+
     Swal.fire({
       icon: 'success',
       title: 'อัปโหลดไฟล์แนบสำเร็จ',
-      text: `อัปโหลดจำนวน ${newAttachments.length} ไฟล์ เรียบร้อยแล้ว`,
-      timer: 1300,
+      text: `อัปโหลดจำนวน ${newAttachments.length} ไฟล์ เข้าโฟลเดอร์ "${targetFolder}" เรียบร้อยแล้ว`,
+      timer: 1500,
       showConfirmButton: false
     });
   };
@@ -1556,27 +1570,46 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   };
 
   const removeAttachment = (id: string, fileName?: string) => {
-    Swal.fire({
-      title: 'ยืนยันการลบไฟล์แนบ?',
-      text: `คุณต้องการลบไฟล์ "${fileName || 'เอกสารแนบ'}" ออกจากโครงการใช่หรือไม่`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#ef4444',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: 'ยืนยันลบไฟล์',
-      cancelButtonText: 'ยกเลิก'
-    }).then(result => {
-      if (result.isConfirmed) {
+    const targetAtt = formData.attachments.find(a => a.id === id);
+    void confirmAndTrashDriveAttachment({
+      fileName: targetAtt?.name || fileName,
+      fileUrl: targetAtt?.url,
+      driveFileId: targetAtt?.driveFileId,
+      folderName: targetAtt?.driveFolderName || formData.projectCode,
+      onRemoveFromState: () => {
+        setFormData(prev => {
+          const remaining = prev.attachments.filter(a => a.id !== id);
+          const removedUrl = targetAtt?.url;
+          const nextFileUrl =
+            removedUrl && prev.fileUrl === removedUrl ? remaining[0]?.url || '' : prev.fileUrl;
+          const nextFileName =
+            removedUrl && prev.fileUrl === removedUrl ? remaining[0]?.name || '' : prev.fileName;
+          return {
+            ...prev,
+            attachments: remaining,
+            fileUrl: nextFileUrl,
+            fileName: nextFileName
+          };
+        });
+      }
+    });
+  };
+
+  const removeArchiveAttachment = (file: ProjectArchiveAttachment) => {
+    void confirmAndTrashDriveAttachment({
+      fileName: file.name,
+      fileUrl: file.url,
+      driveFileId: file.driveFileId,
+      folderName: file.driveFolderName || formData.projectCode,
+      onRemoveFromState: () => {
         setFormData(prev => ({
           ...prev,
-          attachments: prev.attachments.filter(a => a.id !== id)
+          projectRecord: {
+            ...(prev.projectRecord || {}),
+            files: (prev.projectRecord?.files || []).filter(f => f.id !== file.id),
+            updatedAt: formatThaiDateTime()
+          }
         }));
-        Swal.fire({
-          icon: 'success',
-          title: 'ลบไฟล์แนบเรียบร้อยแล้ว',
-          timer: 1200,
-          showConfirmButton: false
-        });
       }
     });
   };
@@ -1729,9 +1762,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    const targetFolder = formData.projectCode?.trim() || 'เอกสารโครงการ';
+
     Swal.fire({
       title: 'กำลังอัปโหลดรูปภาพ/ไฟล์โครงการ...',
-      text: 'กรุณารอสักครู่ ระบบกำลังสร้างตัวอย่างรูปภาพและสำรองไฟล์',
+      text: `ระบบกำลังสร้างตัวอย่างรูปภาพและอัปโหลดเข้าโฟลเดอร์ Drive: ${targetFolder}`,
       allowOutsideClick: false,
       didOpen: () => {
         Swal.showLoading();
@@ -1743,7 +1778,10 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       try {
         const [previewDataUrl, driveRes] = await Promise.all([
           createImagePreviewDataUrl(file),
-          uploadFileToDrive(file)
+          uploadFileToDrive(file, {
+            projectCode: formData.projectCode,
+            subFolderName: formData.projectCode
+          })
         ]);
         uploaded.push({
           id: `arc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1754,6 +1792,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           caption: '',
           uploadDate: new Date().toISOString().split('T')[0],
           url: driveRes.fileUrl,
+          driveFileId: driveRes.fileId,
+          driveFolderName: driveRes.folderName || targetFolder,
           previewDataUrl
         });
       } catch (err) {
@@ -1774,8 +1814,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     Swal.fire({
       icon: 'success',
       title: 'แนบไฟล์สำเร็จ',
-      text: `เพิ่มรูปภาพ/ไฟล์โครงการ ${uploaded.length} รายการเรียบร้อยแล้ว`,
-      timer: 1300,
+      text: `เพิ่มรูปภาพ/ไฟล์โครงการ ${uploaded.length} รายการเข้าโฟลเดอร์ "${targetFolder}" เรียบร้อยแล้ว`,
+      timer: 1500,
       showConfirmButton: false
     });
   };
@@ -2434,13 +2474,26 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               {/* รายการไฟล์แนบในระบบทั้งหมด (Google Drive) */}
               <div className="pt-4 border-t border-slate-200 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Paperclip className="w-4 h-4 text-emerald-700 shrink-0" />
                     <h5 className="text-xs font-bold text-slate-800">
                       รายการไฟล์แนบและคลังเอกสารในระบบ ({formData.attachments?.length || 0} ไฟล์)
                     </h5>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
+                      <Folder className="w-3 h-3 text-emerald-600" />
+                      <span>โฟลเดอร์ Drive: {formData.projectCode || 'ตามรหัสโครงการ'}</span>
+                    </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void showDriveGasScriptModal()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition whitespace-nowrap shrink-0"
+                      title="ดูโค้ด Google Apps Script สำหรับสร้างโฟลเดอร์แยกตามรหัสโครงการและย้ายไฟล์ไปถังขยะ"
+                    >
+                      <Folder className="w-3 h-3 text-slate-600" />
+                      <span>โค้ด Code.gs (โฟลเดอร์/ถังขยะ)</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => toggleDriveLinkForm('other')}
@@ -4334,16 +4387,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                               <img src={imgSrc} alt={file.name} className="w-full h-full object-cover" />
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setFormData(prev => ({
-                                    ...prev,
-                                    projectRecord: {
-                                      ...(prev.projectRecord || {}),
-                                      files: (prev.projectRecord?.files || []).filter(f => f.id !== file.id)
-                                    }
-                                  }))
-                                }
+                                onClick={() => removeArchiveAttachment(file)}
                                 className="absolute top-2 right-2 p-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700"
+                                title="ลบไฟล์ / ย้ายไปถังขยะ Google Drive"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -4371,16 +4417,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                               )}
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setFormData(prev => ({
-                                    ...prev,
-                                    projectRecord: {
-                                      ...(prev.projectRecord || {}),
-                                      files: (prev.projectRecord?.files || []).filter(f => f.id !== file.id)
-                                    }
-                                  }))
-                                }
+                                onClick={() => removeArchiveAttachment(file)}
                                 className="absolute top-2 right-2 p-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700"
+                                title="ลบไฟล์ / ย้ายไปถังขยะ Google Drive"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
