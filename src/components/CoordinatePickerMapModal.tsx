@@ -5,12 +5,14 @@ import Swal from 'sweetalert2';
 import {
   Check,
   Crosshair,
+  Globe,
   Layers,
   Loader2,
   MapPin,
   Navigation,
   Route,
   Signpost,
+  Sun,
   Trash2,
   Undo2,
   X
@@ -66,12 +68,17 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
 }) => {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const layersRef = useRef<{ satellite: L.LayerGroup; street: L.TileLayer } | null>(null);
+  const layersRef = useRef<{
+    satellite: L.LayerGroup;
+    clarity: L.LayerGroup;
+    googleHybrid: L.TileLayer;
+    street: L.TileLayer;
+  } | null>(null);
   const drawGroupRef = useRef<L.FeatureGroup | null>(null);
 
   const [mode, setMode] = useState<PickerToolMode>(initialMode);
   const modeRef = useRef<PickerToolMode>(initialMode);
-  const [baseLayer, setBaseLayer] = useState<'satellite' | 'street'>('satellite');
+  const [baseLayer, setBaseLayer] = useState<'satellite' | 'clarity' | 'google_hybrid' | 'street'>('satellite');
   const [isSnappingRoad, setIsSnappingRoad] = useState(false);
 
   const [startPt, setStartPt] = useState<ProjectCoordinatePoint | undefined>(initialStartPoint);
@@ -116,6 +123,25 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
     );
     const satGroup = L.layerGroup([esriSat, esriLabels]);
 
+    const esriClarity = L.tileLayer(
+      'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, attribution: '© Esri Clarity' }
+    );
+    const esriClarityLabels = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, opacity: 0.9 }
+    );
+    const clarityGroup = L.layerGroup([esriClarity, esriClarityLabels]);
+
+    const googleHybrid = L.tileLayer(
+      'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=th',
+      {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 20,
+        attribution: '© Google Hybrid'
+      }
+    );
+
     const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap'
@@ -153,7 +179,7 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
     });
 
     mapRef.current = map;
-    layersRef.current = { satellite: satGroup, street: osm };
+    layersRef.current = { satellite: satGroup, clarity: clarityGroup, googleHybrid, street: osm };
     drawGroupRef.current = drawGroup;
 
     const t = window.setTimeout(() => map.invalidateSize(), 150);
@@ -172,12 +198,28 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
     const map = mapRef.current;
     const layers = layersRef.current;
     if (!map || !layers) return;
-    if (baseLayer === 'satellite') {
-      if (map.hasLayer(layers.street)) map.removeLayer(layers.street);
-      if (!map.hasLayer(layers.satellite)) layers.satellite.addTo(map);
-    } else {
-      if (map.hasLayer(layers.satellite)) map.removeLayer(layers.satellite);
-      if (!map.hasLayer(layers.street)) layers.street.addTo(map);
+
+    if (baseLayer !== 'satellite' && map.hasLayer(layers.satellite)) {
+      map.removeLayer(layers.satellite);
+    }
+    if (baseLayer !== 'clarity' && map.hasLayer(layers.clarity)) {
+      map.removeLayer(layers.clarity);
+    }
+    if (baseLayer !== 'google_hybrid' && map.hasLayer(layers.googleHybrid)) {
+      map.removeLayer(layers.googleHybrid);
+    }
+    if (baseLayer !== 'street' && map.hasLayer(layers.street)) {
+      map.removeLayer(layers.street);
+    }
+
+    if (baseLayer === 'satellite' && !map.hasLayer(layers.satellite)) {
+      layers.satellite.addTo(map);
+    } else if (baseLayer === 'clarity' && !map.hasLayer(layers.clarity)) {
+      layers.clarity.addTo(map);
+    } else if (baseLayer === 'google_hybrid' && !map.hasLayer(layers.googleHybrid)) {
+      layers.googleHybrid.addTo(map);
+    } else if (baseLayer === 'street' && !map.hasLayer(layers.street)) {
+      layers.street.addTo(map);
     }
   }, [baseLayer]);
 
@@ -435,14 +477,58 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
               <span>ตำแหน่งฉัน</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setBaseLayer(prev => (prev === 'satellite' ? 'street' : 'satellite'))}
-              className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>{baseLayer === 'satellite' ? 'สลับเป็นแผนที่ถนน' : 'สลับเป็นดาวเทียม'}</span>
-            </button>
+            <div className="inline-flex items-center p-0.5 bg-slate-200/80 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setBaseLayer('satellite')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                  baseLayer === 'satellite'
+                    ? 'bg-white text-emerald-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>ดาวเทียม</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBaseLayer('clarity')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                  baseLayer === 'clarity'
+                    ? 'bg-white text-sky-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="ภาพถ่ายดาวเทียมคัดชุดฟ้าใสไร้เมฆบัง (Esri Clarity)"
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>ไร้เมฆ (Clarity)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBaseLayer('google_hybrid')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                  baseLayer === 'google_hybrid'
+                    ? 'bg-white text-indigo-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="ภาพถ่ายดาวเทียมพร้อมชื่อถนนและสถานที่จาก Google (Hybrid)"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Google (Hybrid)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBaseLayer('street')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                  baseLayer === 'street'
+                    ? 'bg-white text-emerald-800 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>แผนที่ถนน</span>
+              </button>
+            </div>
           </div>
         </div>
 

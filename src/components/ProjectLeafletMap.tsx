@@ -6,6 +6,7 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  Globe,
   Image as ImageIcon,
   Layers,
   MapPin,
@@ -13,6 +14,7 @@ import {
   Navigation,
   Route,
   Signpost,
+  Sun,
   Wrench,
   X
 } from 'lucide-react';
@@ -29,7 +31,7 @@ import {
 } from '../utils/mapGeometry';
 import { REPAIR_STATUS_META } from '../utils/repairHelpers';
 
-type BaseLayerMode = 'satellite' | 'street';
+type BaseLayerMode = 'satellite' | 'clarity' | 'google_hybrid' | 'street';
 
 interface ProjectLeafletMapProps {
   projects: Project[];
@@ -134,6 +136,8 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const baseLayersRef = useRef<{
     satellite: L.LayerGroup;
+    clarity: L.LayerGroup;
+    googleHybrid: L.TileLayer;
     street: L.TileLayer;
   } | null>(null);
   const featureGroupRef = useRef<L.FeatureGroup | null>(null);
@@ -213,6 +217,33 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
     const satelliteGroup = L.layerGroup([esriSatellite, esriLabels]);
 
+    const esriClarity = L.tileLayer(
+      'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 19,
+        attribution: 'ภาพถ่ายดาวเทียมไร้เมฆ © Esri Clarity'
+      }
+    );
+
+    const esriClarityLabels = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 19,
+        opacity: 0.9
+      }
+    );
+
+    const clarityGroup = L.layerGroup([esriClarity, esriClarityLabels]);
+
+    const googleHybrid = L.tileLayer(
+      'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=th',
+      {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 20,
+        attribution: 'ภาพถ่ายดาวเทียม © Google Hybrid'
+      }
+    );
+
     const osmStreet = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap'
@@ -223,7 +254,12 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     const featureGroup = L.featureGroup().addTo(map);
 
     mapInstanceRef.current = map;
-    baseLayersRef.current = { satellite: satelliteGroup, street: osmStreet };
+    baseLayersRef.current = {
+      satellite: satelliteGroup,
+      clarity: clarityGroup,
+      googleHybrid,
+      street: osmStreet
+    };
     featureGroupRef.current = featureGroup;
 
     // Ensure proper tile sizing after lazy mount
@@ -240,18 +276,33 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     };
   }, []);
 
-  // Switch Base Layer (Satellite vs Street)
+  // Switch Base Layer (Satellite / Esri Clarity / Google Hybrid / Street)
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layers = baseLayersRef.current;
     if (!map || !layers) return;
 
-    if (baseLayer === 'satellite') {
-      if (map.hasLayer(layers.street)) map.removeLayer(layers.street);
-      if (!map.hasLayer(layers.satellite)) layers.satellite.addTo(map);
-    } else {
-      if (map.hasLayer(layers.satellite)) map.removeLayer(layers.satellite);
-      if (!map.hasLayer(layers.street)) layers.street.addTo(map);
+    if (baseLayer !== 'satellite' && map.hasLayer(layers.satellite)) {
+      map.removeLayer(layers.satellite);
+    }
+    if (baseLayer !== 'clarity' && map.hasLayer(layers.clarity)) {
+      map.removeLayer(layers.clarity);
+    }
+    if (baseLayer !== 'google_hybrid' && map.hasLayer(layers.googleHybrid)) {
+      map.removeLayer(layers.googleHybrid);
+    }
+    if (baseLayer !== 'street' && map.hasLayer(layers.street)) {
+      map.removeLayer(layers.street);
+    }
+
+    if (baseLayer === 'satellite' && !map.hasLayer(layers.satellite)) {
+      layers.satellite.addTo(map);
+    } else if (baseLayer === 'clarity' && !map.hasLayer(layers.clarity)) {
+      layers.clarity.addTo(map);
+    } else if (baseLayer === 'google_hybrid' && !map.hasLayer(layers.googleHybrid)) {
+      layers.googleHybrid.addTo(map);
+    } else if (baseLayer === 'street' && !map.hasLayer(layers.street)) {
+      layers.street.addTo(map);
     }
   }, [baseLayer]);
 
@@ -392,7 +443,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
       <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Layer Switcher */}
-          <div className="inline-flex items-center p-1 bg-slate-200/80 rounded-xl">
+          <div className="inline-flex flex-wrap items-center p-1 bg-slate-200/80 rounded-xl gap-0.5">
             <button
               type="button"
               onClick={() => setBaseLayer('satellite')}
@@ -401,9 +452,36 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
                   ? 'bg-white text-emerald-800 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
+              title="ภาพถ่ายดาวเทียมชุดล่าสุด (Esri World Imagery)"
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>ภาพถ่ายดาวเทียม</span>
+              <span>ดาวเทียม</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBaseLayer('clarity')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                baseLayer === 'clarity'
+                  ? 'bg-white text-sky-800 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="ภาพถ่ายดาวเทียมคัดชุดฟ้าใสไร้เมฆบัง (Esri Clarity)"
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span>ดาวเทียมไร้เมฆ (Clarity)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBaseLayer('google_hybrid')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                baseLayer === 'google_hybrid'
+                  ? 'bg-white text-indigo-800 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="ภาพถ่ายดาวเทียมพร้อมชื่อถนนและสถานที่จาก Google (Hybrid)"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>Google ดาวเทียม (Hybrid)</span>
             </button>
             <button
               type="button"
@@ -413,6 +491,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
                   ? 'bg-white text-emerald-800 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
+              title="แผนที่ลายเส้นถนน (OpenStreetMap)"
             >
               <MapPin className="w-3.5 h-3.5" />
               <span>แผนที่ถนน</span>
