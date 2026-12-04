@@ -57,6 +57,7 @@ export interface ProjectArchiveRecord {
   startPoint?: ProjectCoordinatePoint;
   endPoint?: ProjectCoordinatePoint;
   signboardPoint?: ProjectCoordinatePoint;
+  routePath?: [number, number][];
   files?: ProjectArchiveAttachment[];
   remark?: string;
   updatedAt?: string;

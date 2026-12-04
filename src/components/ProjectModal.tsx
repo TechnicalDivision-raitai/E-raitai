@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import Swal from 'sweetalert2';
 import {
   X,
@@ -23,7 +23,10 @@ import {
   Image as ImageIcon,
   Compass,
   Link2,
-  Folder
+  Folder,
+  Route,
+  Map as MapIcon,
+  Loader2
 } from 'lucide-react';
 import {
   Project,
@@ -68,6 +71,16 @@ import {
   createImagePreviewDataUrl,
   tryParseCombinedLatLng
 } from './ProjectRecordsView';
+import {
+  calculatePolylineDistanceMeters,
+  fetchOsrmRoadRoute,
+  formatDistanceThai,
+  parseCoordPoint
+} from '../utils/mapGeometry';
+
+const LazyCoordinatePickerMapModal = lazy(() =>
+  import('./CoordinatePickerMapModal').then(m => ({ default: m.CoordinatePickerMapModal }))
+);
 
 interface ProjectModalProps {
   isOpen: boolean;
@@ -110,6 +123,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [hasManualCodeEdit, setHasManualCodeEdit] = useState<boolean>(false);
   const [hasManualPrefixChoice, setHasManualPrefixChoice] = useState<boolean>(false);
   const [hasManualLocationEdit, setHasManualLocationEdit] = useState<boolean>(false);
+  const [coordPickerOpen, setCoordPickerOpen] = useState<boolean>(false);
+  const [isSnappingRoad, setIsSnappingRoad] = useState<boolean>(false);
   const [hiddenSuggestions, setHiddenSuggestions] = useState<string[]>(() => {
     const defaultHidden = ['นายศรายุทธ สงวนรัษฐ์'];
     try {
@@ -1752,6 +1767,51 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         },
         updatedAt: formatThaiDateTime()
       }
+    });
+  };
+
+  const handleAutoSnapModalRoute = async () => {
+    const start = parseCoordPoint(formData.projectRecord?.startPoint);
+    const end = parseCoordPoint(formData.projectRecord?.endPoint);
+    if (!start || !end) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'กรุณาระบุพิกัดจุดเริ่มต้นและจุดสิ้นสุดก่อน',
+        text: 'สามารถคลิกปุ่ม "ปักหมุด / วาดแนวถนนบนแผนที่" เพื่อจิ้มเลือกบนแผนที่ดาวเทียมได้เลย',
+        confirmButtonColor: '#047857'
+      });
+      return;
+    }
+
+    setIsSnappingRoad(true);
+    const res = await fetchOsrmRoadRoute(start, end);
+    setIsSnappingRoad(false);
+
+    if (!res) {
+      Swal.fire({
+        icon: 'info',
+        title: 'ไม่พบแนวถนนอัตโนมัติในพื้นที่นี้',
+        text: 'สามารถกดปุ่ม "ปักหมุด / วาดแนวถนนบนแผนที่" แล้วเลือกโหมดวาดแนวถนนเองตามภาพดาวเทียมครับ',
+        confirmButtonColor: '#047857'
+      });
+      return;
+    }
+
+    setFormData(prev => ({
+      ...prev,
+      projectRecord: {
+        ...(prev.projectRecord || {}),
+        routePath: res.coords,
+        updatedAt: formatThaiDateTime()
+      }
+    }));
+
+    Swal.fire({
+      icon: 'success',
+      title: 'ดึงแนวถนนอัตโนมัติสำเร็จ',
+      text: `บันทึกจุดแนวถนน ${res.coords.length} จุด (${formatDistanceThai(res.distanceMeters)})`,
+      timer: 1600,
+      showConfirmButton: false
     });
   };
 
@@ -4133,30 +4193,98 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   <div>
                     <h5 className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                       <Navigation className="w-4 h-4 text-emerald-600" />
-                      <span>1. พิกัดโครงการ (แบ่งเป็น จุดเริ่มต้นโครงการ และ จุดสิ้นสุดโครงการ)</span>
+                      <span>1. พิกัดโครงการ (จุดเริ่มต้น/จุดดำเนินการ และ จุดสิ้นสุด)</span>
                     </h5>
                     <p className="text-[11px] text-slate-500">
-                      กรอกเป็น ละติจูด (Latitude) และ ลองจิจูด (Longitude) หรือวางพิกัดรวม เช่น 15.2448, 105.2215
+                      งานถนนกรอกจุดเริ่มต้น-สิ้นสุด · งานอาคารหรือซ่อมเฉพาะจุด กรอกเฉพาะจุดแรกช่องเดียวได้ (เว้นว่างจุดสิ้นสุดได้)
                     </p>
                   </div>
-                  {getGoogleMapsRouteUrl(
-                    formData.projectRecord?.startPoint,
-                    formData.projectRecord?.endPoint
-                  ) && (
-                    <a
-                      href={getGoogleMapsRouteUrl(
-                        formData.projectRecord?.startPoint,
-                        formData.projectRecord?.endPoint
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition self-start"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCoordPickerOpen(true)}
+                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                     >
-                      <Compass className="w-3.5 h-3.5" />
-                      <span>เปิดดูเส้นทางเริ่มต้น → สิ้นสุด บน Google Maps</span>
-                    </a>
-                  )}
+                      <MapIcon className="w-3.5 h-3.5" />
+                      <span>ปักหมุด / วาดแนวถนนบนแผนที่</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleAutoSnapModalRoute}
+                      disabled={isSnappingRoad}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-300 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                    >
+                      {isSnappingRoad ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Route className="w-3.5 h-3.5" />
+                      )}
+                      <span>ดึงแนวถนนอัตโนมัติ</span>
+                    </button>
+
+                    {getGoogleMapsRouteUrl(
+                      formData.projectRecord?.startPoint,
+                      formData.projectRecord?.endPoint
+                    ) ? (
+                      <a
+                        href={getGoogleMapsRouteUrl(
+                          formData.projectRecord?.startPoint,
+                          formData.projectRecord?.endPoint
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
+                      >
+                        <Compass className="w-3.5 h-3.5" />
+                        <span>เปิดดูเส้นทางบน Google Maps</span>
+                      </a>
+                    ) : getGoogleMapsPointUrl(formData.projectRecord?.startPoint) ? (
+                      <a
+                        href={getGoogleMapsPointUrl(formData.projectRecord?.startPoint)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>เปิดดูพิกัดจุดเดียวบน Google Maps</span>
+                      </a>
+                    ) : null}
+                  </div>
                 </div>
+
+                {formData.projectRecord?.routePath && formData.projectRecord.routePath.length >= 2 && (
+                  <div className="px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
+                    <div className="flex items-center gap-2">
+                      <Route className="w-4 h-4 text-sky-600 shrink-0" />
+                      <span>
+                        บันทึกแนวเส้นถนนแล้ว <strong>{formData.projectRecord.routePath.length}</strong> จุด (ความยาวประมาณ{' '}
+                        <strong className="tabular-nums">
+                          {formatDistanceThai(
+                            calculatePolylineDistanceMeters(formData.projectRecord.routePath)
+                          )}
+                        </strong>
+                        )
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData(prev => ({
+                          ...prev,
+                          projectRecord: {
+                            ...(prev.projectRecord || {}),
+                            routePath: undefined,
+                            updatedAt: formatThaiDateTime()
+                          }
+                        }))
+                      }
+                      className="font-semibold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      ล้างแนวเส้น
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* จุดเริ่มต้นโครงการ */}
@@ -4164,7 +4292,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                        <span>จุดเริ่มต้นโครงการ</span>
+                        <span>จุดเริ่มต้น / จุดดำเนินการหลัก</span>
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -4517,6 +4645,33 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           </div>
         </form>
       </div>
+
+      {coordPickerOpen && (
+        <Suspense fallback={null}>
+          <LazyCoordinatePickerMapModal
+            isOpen={coordPickerOpen}
+            projectTitle={`${formData.projectCode || ''} · ${formData.name || 'โครงการใหม่'}`}
+            initialStartPoint={formData.projectRecord?.startPoint}
+            initialEndPoint={formData.projectRecord?.endPoint}
+            initialSignboardPoint={formData.projectRecord?.signboardPoint}
+            initialRoutePath={formData.projectRecord?.routePath}
+            onClose={() => setCoordPickerOpen(false)}
+            onApply={res => {
+              setFormData(prev => ({
+                ...prev,
+                projectRecord: {
+                  ...(prev.projectRecord || {}),
+                  startPoint: res.startPoint ?? prev.projectRecord?.startPoint,
+                  endPoint: res.endPoint ?? prev.projectRecord?.endPoint,
+                  signboardPoint: res.signboardPoint ?? prev.projectRecord?.signboardPoint,
+                  routePath: res.routePath,
+                  updatedAt: formatThaiDateTime()
+                }
+              }));
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

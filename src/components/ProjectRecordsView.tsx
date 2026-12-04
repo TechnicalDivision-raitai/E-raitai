@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import Swal from 'sweetalert2';
 import {
   MapPin,
@@ -21,26 +21,46 @@ import {
   FileText,
   Sparkles,
   Copy,
-  ChevronDown
+  ChevronDown,
+  Route,
+  Map as MapIcon,
+  List,
+  Loader2
 } from 'lucide-react';
 import {
   Project,
   ProjectArchiveRecord,
   ProjectArchiveAttachment,
   ProjectCoordinatePoint,
+  RepairRequest,
   UserProfile
 } from '../types/project';
 import { formatThaiDate, formatThaiDateTime } from '../utils/thaiDate';
 import { uploadFileToDrive } from '../services/storage';
 import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
+import {
+  calculatePolylineDistanceMeters,
+  fetchOsrmRoadRoute,
+  formatDistanceThai,
+  parseCoordPoint
+} from '../utils/mapGeometry';
+
+const LazyProjectLeafletMap = lazy(() =>
+  import('./ProjectLeafletMap').then(m => ({ default: m.ProjectLeafletMap }))
+);
+const LazyCoordinatePickerMapModal = lazy(() =>
+  import('./CoordinatePickerMapModal').then(m => ({ default: m.CoordinatePickerMapModal }))
+);
 
 interface ProjectRecordsViewProps {
   projects: Project[];
+  repairRequests?: RepairRequest[];
   availableYears: number[];
   selectedYear: string | number;
   onSelectYear: (yr: string | number) => void;
   currentUser: UserProfile;
   onSaveProjectRecord: (projectId: string, record: ProjectArchiveRecord) => void;
+  onOpenProjectDetail?: (project: Project) => void;
 }
 
 const PHOTO_STAGE_LABELS: Record<NonNullable<ProjectArchiveAttachment['photoStage']>, { label: string; badgeClass: string }> = {
@@ -181,17 +201,25 @@ export function tryParseCombinedLatLng(raw: string): { lat: string; lng: string 
 
 export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   projects,
+  repairRequests = [],
   availableYears,
   selectedYear,
   onSelectYear,
   currentUser,
-  onSaveProjectRecord
+  onSaveProjectRecord,
+  onOpenProjectDetail
 }) => {
   const isAdmin = currentUser.role === 'admin';
+  const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [recordFilter, setRecordFilter] = useState<'all' | 'recorded' | 'unrecorded'>('all');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [pickerModalOpen, setPickerModalOpen] = useState<boolean>(false);
+  const [pickerInitialMode, setPickerInitialMode] = useState<
+    'startPoint' | 'endPoint' | 'signboardPoint' | 'routePath'
+  >('startPoint');
+  const [isSnappingRoute, setIsSnappingRoute] = useState<boolean>(false);
 
   const toggleExpand = (projectId: string) => {
     setExpandedIds(prev => ({ ...prev, [projectId]: !prev[projectId] }));
@@ -203,6 +231,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
     startPoint: { lat: '', lng: '', note: '' },
     endPoint: { lat: '', lng: '', note: '' },
     signboardPoint: { lat: '', lng: '', note: '' },
+    routePath: undefined,
     files: [],
     remark: ''
   });
@@ -230,6 +259,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
       hasValidCoord(rec.startPoint) ||
       hasValidCoord(rec.endPoint) ||
       hasValidCoord(rec.signboardPoint) ||
+      Boolean(rec.routePath && rec.routePath.length >= 2) ||
       Boolean(rec.files && rec.files.length > 0) ||
       Boolean(rec.remark && rec.remark.trim())
     );
@@ -279,9 +309,49 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
         lng: existing?.signboardPoint?.lng || '',
         note: existing?.signboardPoint?.note || ''
       },
+      routePath: existing?.routePath ? [...existing.routePath] : undefined,
       files: existing?.files ? [...existing.files] : [],
       remark: existing?.remark || '',
       updatedAt: existing?.updatedAt
+    });
+  };
+
+  const handleAutoSnapInDraft = async () => {
+    const start = parseCoordPoint(draftRecord.startPoint);
+    const end = parseCoordPoint(draftRecord.endPoint);
+    if (!start || !end) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'กรุณาระบุพิกัดจุดเริ่มต้นและจุดสิ้นสุดก่อน',
+        text: 'สามารถกรอกตัวเลขพิกัด หรือกดปุ่ม "ปักหมุด / วาดแนวถนนบนแผนที่" เพื่อเลือกจุดบนแผนที่ดาวเทียมได้เลย',
+        confirmButtonColor: '#047857'
+      });
+      return;
+    }
+
+    setIsSnappingRoute(true);
+    const result = await fetchOsrmRoadRoute(start, end);
+    setIsSnappingRoute(false);
+
+    if (!result) {
+      Swal.fire({
+        icon: 'info',
+        title: 'ไม่พบแนวถนนอัตโนมัติในพื้นที่นี้',
+        text: 'แนะนำกดปุ่ม "ปักหมุด / วาดแนวถนนบนแผนที่" แล้วเลือกโหมด "4. วาดแนวถนนเอง" เพื่อคลิกลากตามภาพดาวเทียมครับ',
+        confirmButtonColor: '#047857'
+      });
+      return;
+    }
+
+    setDraftRecord(prev => ({ ...prev, routePath: result.coords }));
+    Swal.fire({
+      icon: 'success',
+      title: 'ดึงแนวถนนอัตโนมัติสำเร็จ',
+      text: `บันทึกจุดแนวถนน ${result.coords.length} จุด (ระยะทางประมาณ ${formatDistanceThai(
+        result.distanceMeters
+      )})`,
+      timer: 1600,
+      showConfirmButton: false
     });
   };
 
@@ -456,11 +526,38 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
           <div className="space-y-1.5">
             <h2 className="text-xl sm:text-2xl font-bold font-heading flex items-center gap-2.5">
               <MapPin className="w-6 h-6 text-emerald-300 shrink-0" />
-              <span>ข้อมูลโครงการ</span>
+              <span>ข้อมูลโครงการ & แผนที่สายทาง (Leaflet)</span>
             </h2>
             <p className="text-xs sm:text-sm text-emerald-100/90 max-w-3xl">
-              ใช้สำหรับจัดเก็บพิกัดจุดเริ่มต้น-จุดสิ้นสุดโครงการ พิกัดป้ายแสดงโครงการ และรูปภาพ/ไฟล์แนบโครงการเพื่อเปิดดูข้อมูลย้อนหลังและเปิดแผนที่ผ่าน Google Maps ได้ทันที
+              แสดงสายทางโครงการบนภาพถ่ายดาวเทียมและแผนที่ถนนฟรี พร้อมปักหมุด/วาดแนวถนน กดดูข้อมูล-ภาพถ่าย และเปิดนำทาง Google Maps ได้ทันที
             </p>
+          </div>
+
+          <div className="inline-flex items-center p-1 bg-black/25 backdrop-blur-xs rounded-2xl border border-white/15 shrink-0 self-start lg:self-center">
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                viewMode === 'map'
+                  ? 'bg-white text-emerald-900 shadow-sm'
+                  : 'text-emerald-100 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <MapIcon className="w-4 h-4" />
+              <span>มุมมองแผนที่</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                viewMode === 'list'
+                  ? 'bg-white text-emerald-900 shadow-sm'
+                  : 'text-emerald-100 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <List className="w-4 h-4" />
+              <span>มุมมองรายการ ({filteredProjects.length})</span>
+            </button>
           </div>
         </div>
       </div>
@@ -521,8 +618,28 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
         </div>
       </div>
 
-      {/* Project Archive Cards */}
-      {filteredProjects.length === 0 ? (
+      {/* Map View (Lazy-Loaded Leaflet) or List View */}
+      {viewMode === 'map' ? (
+        <Suspense
+          fallback={
+            <div className="bg-white rounded-3xl p-12 border border-slate-200 shadow-xs flex flex-col items-center justify-center gap-3 text-slate-600">
+              <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />
+              <span className="text-xs font-semibold">กำลังโหลดแผนที่ดาวเทียมและสายทางโครงการ...</span>
+            </div>
+          }
+        >
+          <LazyProjectLeafletMap
+            projects={filteredProjects}
+            repairRequests={repairRequests}
+            isAdmin={isAdmin}
+            onEditProjectRecord={openEditor}
+            onOpenProjectDetail={onOpenProjectDetail}
+            getRouteUrl={p => getGoogleMapsRouteUrl(p.projectRecord?.startPoint, p.projectRecord?.endPoint)}
+            getPointUrl={(lat, lng) => getGoogleMapsPointUrl(lat && lng ? { lat, lng } : undefined)}
+            getImageUrl={getArchiveImageDisplayUrl}
+          />
+        </Suspense>
+      ) : filteredProjects.length === 0 ? (
         <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-xs space-y-3">
           <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
             <MapPin className="w-7 h-7" />
@@ -630,76 +747,117 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                 {/* Project Card Body: 3 Core Sections */}
                 {isExpanded && (
                 <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 animate-in fade-in duration-150">
-                  {/* 1. พิกัดโครงการ (จุดเริ่มต้น & จุดสิ้นสุด) */}
+                  {/* 1. พิกัดโครงการ (จุดเริ่มต้น/จุดดำเนินการ & จุดสิ้นสุด) */}
                   <div className="lg:col-span-5 bg-emerald-50/40 rounded-2xl p-4 border border-emerald-200/80 flex flex-col justify-between space-y-3">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2">
-                        <h4 className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                          <Navigation className="w-4 h-4 text-emerald-600" />
-                          <span>1. พิกัดโครงการ (จุดเริ่มต้น - จุดสิ้นสุด)</span>
-                        </h4>
-                        {routeUrl && (
-                          <a
-                            href={routeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition"
-                            title="ดูเส้นทางจากจุดเริ่มต้นไปยังจุดสิ้นสุดบน Google Maps"
-                          >
-                            <Compass className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>ดูเส้นทางเริ่มต้น → สิ้นสุด</span>
-                          </a>
-                        )}
-                      </div>
+                    {(() => {
+                      const hasStart = hasValidCoord(rec?.startPoint);
+                      const hasEnd = hasValidCoord(rec?.endPoint);
+                      const isSingleSpotCard =
+                        (hasStart && !hasEnd && !(rec?.routePath && rec.routePath.length >= 2)) ||
+                        (!hasStart && hasEnd && !(rec?.routePath && rec.routePath.length >= 2));
+                      const singleCoordUrl = hasStart
+                        ? getGoogleMapsPointUrl(rec?.startPoint)
+                        : hasEnd
+                        ? getGoogleMapsPointUrl(rec?.endPoint)
+                        : '';
+                      const isBuildingCode = (project.projectCode || '').trim().startsWith('อ.');
 
-                      {/* จุดเริ่มต้นโครงการ */}
-                      <div className="bg-white rounded-xl p-3 border border-emerald-200/90 shadow-2xs flex items-center justify-between gap-2">
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                            <span className="text-xs font-bold text-slate-800">จุดเริ่มต้นโครงการ</span>
+                      return (
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2 gap-2">
+                            <h4 className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                              <Navigation className="w-4 h-4 text-emerald-600" />
+                              <span>
+                                {isSingleSpotCard
+                                  ? '1. พิกัดที่ตั้งโครงการ (พิกัดจุดเดียว)'
+                                  : '1. พิกัดโครงการ (จุดเริ่มต้น - จุดสิ้นสุด)'}
+                              </span>
+                            </h4>
+                            {routeUrl ? (
+                              <a
+                                href={routeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition"
+                                title="ดูเส้นทางจากจุดเริ่มต้นไปยังจุดสิ้นสุดบน Google Maps"
+                              >
+                                <Compass className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>ดูเส้นทางเริ่มต้น → สิ้นสุด</span>
+                              </a>
+                            ) : singleCoordUrl ? (
+                              <a
+                                href={singleCoordUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition"
+                                title="เปิดดูพิกัดจุดดำเนินการบน Google Maps"
+                              >
+                                <Navigation className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>เปิดดูจุดบน Google Maps</span>
+                              </a>
+                            ) : null}
                           </div>
-                          {hasValidCoord(rec?.startPoint) ? (
-                            <>
-                              <div className="font-mono text-xs text-emerald-800 font-semibold">
-                                ละติจูด: {rec!.startPoint!.lat} , ลองจิจูด: {rec!.startPoint!.lng}
+
+                          {/* จุดเริ่มต้น / จุดดำเนินการโครงการ */}
+                          <div className="bg-white rounded-xl p-3 border border-emerald-200/90 shadow-2xs flex items-center justify-between gap-2">
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                <span className="text-xs font-bold text-slate-800">
+                                  {isSingleSpotCard
+                                    ? isBuildingCode
+                                      ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง'
+                                      : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด'
+                                    : 'จุดเริ่มต้นโครงการ'}
+                                </span>
                               </div>
-                              {rec?.startPoint?.note && (
-                                <div className="text-[11px] text-slate-500 truncate">
-                                  จุดสังเกต: {rec.startPoint.note}
-                                </div>
+                              {hasStart ? (
+                                <>
+                                  <div className="font-mono text-xs text-emerald-800 font-semibold">
+                                    ละติจูด: {rec!.startPoint!.lat} , ลองจิจูด: {rec!.startPoint!.lng}
+                                  </div>
+                                  {rec?.startPoint?.note && (
+                                    <div className="text-[11px] text-slate-500 truncate">
+                                      จุดสังเกต: {rec.startPoint.note}
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <div className="text-xs text-slate-400 italic">ยังไม่ได้ระบุพิกัด</div>
                               )}
-                            </>
-                          ) : (
-                            <div className="text-xs text-slate-400 italic">ยังไม่ได้ระบุพิกัดจุดเริ่มต้น</div>
+                            </div>
+                          </div>
+
+                          {/* จุดสิ้นสุดโครงการ (ซ่อนความว่างเปล่าถ้าเป็นงานจุดเดียว) */}
+                          {(hasEnd || !isSingleSpotCard) && (
+                            <div className="bg-white rounded-xl p-3 border border-emerald-200/90 shadow-2xs flex items-center justify-between gap-2">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                                  <span className="text-xs font-bold text-slate-800">จุดสิ้นสุดโครงการ</span>
+                                </div>
+                                {hasEnd ? (
+                                  <>
+                                    <div className="font-mono text-xs text-emerald-800 font-semibold">
+                                      ละติจูด: {rec!.endPoint!.lat} , ลองจิจูด: {rec!.endPoint!.lng}
+                                    </div>
+                                    {rec?.endPoint?.note && (
+                                      <div className="text-[11px] text-slate-500 truncate">
+                                        จุดสังเกต: {rec.endPoint.note}
+                                      </div>
+                                    )}
+                                  </>
+                                ) : (
+                                  <div className="text-xs text-slate-400 italic">
+                                    ยังไม่ได้ระบุ (เว้นว่างได้กรณีงานอาคาร/ซ่อมเฉพาะจุด)
+                                  </div>
+                                )}
+                              </div>
+                            </div>
                           )}
                         </div>
-                      </div>
-
-                      {/* จุดสิ้นสุดโครงการ */}
-                      <div className="bg-white rounded-xl p-3 border border-emerald-200/90 shadow-2xs flex items-center justify-between gap-2">
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-                            <span className="text-xs font-bold text-slate-800">จุดสิ้นสุดโครงการ</span>
-                          </div>
-                          {hasValidCoord(rec?.endPoint) ? (
-                            <>
-                              <div className="font-mono text-xs text-emerald-800 font-semibold">
-                                ละติจูด: {rec!.endPoint!.lat} , ลองจิจูด: {rec!.endPoint!.lng}
-                              </div>
-                              {rec?.endPoint?.note && (
-                                <div className="text-[11px] text-slate-500 truncate">
-                                  จุดสังเกต: {rec.endPoint.note}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            <div className="text-xs text-slate-400 italic">ยังไม่ได้ระบุพิกัดจุดสิ้นสุด</div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                      );
+                    })()}
                   </div>
 
                   {/* 2. พิกัดป้ายแสดงโครงการ */}
@@ -931,24 +1089,97 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                   <div>
                     <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                       <Navigation className="w-4 h-4 text-emerald-600" />
-                      <span>1. พิกัดโครงการ (จุดเริ่มต้นโครงการ และ จุดสิ้นสุดโครงการ)</span>
+                      <span>1. พิกัดโครงการ (จุดเริ่มต้น/จุดดำเนินการ และ จุดสิ้นสุด)</span>
                     </h4>
                     <p className="text-xs text-slate-500">
-                      กรอกค่าละติจูด (Latitude) และลองจิจูด (Longitude) ของจุดเริ่มต้นและจุดสิ้นสุดโครงการ
+                      กรณีงานถนนกรอกจุดเริ่มต้น-จุดสิ้นสุด · กรณีงานอาคารหรือซ่อมเฉพาะจุด กรอกเฉพาะจุดแรกช่องเดียวได้ (ไม่ต้องมีจุดสิ้นสุด)
                     </p>
                   </div>
-                  {getGoogleMapsRouteUrl(draftRecord.startPoint, draftRecord.endPoint) && (
-                    <a
-                      href={getGoogleMapsRouteUrl(draftRecord.startPoint, draftRecord.endPoint)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition self-start"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickerInitialMode('startPoint');
+                        setPickerModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                     >
-                      <Compass className="w-3.5 h-3.5" />
-                      <span>ทดสอบดูเส้นทางบน Google Maps</span>
-                    </a>
-                  )}
+                      <MapIcon className="w-3.5 h-3.5" />
+                      <span>ปักหมุด / วาดแนวถนนบนแผนที่</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleAutoSnapInDraft}
+                      disabled={isSnappingRoute}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-300 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                      title="คำนวณแนวถนนโค้งตามเส้นทางจริงอัตโนมัติ (ฟรี)"
+                    >
+                      {isSnappingRoute ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Route className="w-3.5 h-3.5" />
+                      )}
+                      <span>ดึงแนวถนนอัตโนมัติ</span>
+                    </button>
+
+                    {getGoogleMapsRouteUrl(draftRecord.startPoint, draftRecord.endPoint) ? (
+                      <a
+                        href={getGoogleMapsRouteUrl(draftRecord.startPoint, draftRecord.endPoint)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
+                      >
+                        <Compass className="w-3.5 h-3.5" />
+                        <span>เปิด Google Maps (เส้นทาง)</span>
+                      </a>
+                    ) : getGoogleMapsPointUrl(draftRecord.startPoint) ? (
+                      <a
+                        href={getGoogleMapsPointUrl(draftRecord.startPoint)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>เปิด Google Maps (พิกัดจุดเดียว)</span>
+                      </a>
+                    ) : null}
+                  </div>
                 </div>
+
+                {draftRecord.routePath && draftRecord.routePath.length >= 2 && (
+                  <div className="px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
+                    <div className="flex items-center gap-2">
+                      <Route className="w-4 h-4 text-sky-600 shrink-0" />
+                      <span>
+                        บันทึกแนวเส้นถนนแล้ว <strong>{draftRecord.routePath.length}</strong> จุด (ความยาวประมาณ{' '}
+                        <strong className="tabular-nums">
+                          {formatDistanceThai(calculatePolylineDistanceMeters(draftRecord.routePath))}
+                        </strong>
+                        )
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickerInitialMode('routePath');
+                          setPickerModalOpen(true);
+                        }}
+                        className="font-bold text-sky-700 hover:underline cursor-pointer"
+                      >
+                        ปรับแก้เส้นทาง
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftRecord(prev => ({ ...prev, routePath: undefined }))}
+                        className="font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        ล้างแนวเส้น
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* 1.1 จุดเริ่มต้นโครงการ */}
@@ -956,7 +1187,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                        <span>จุดเริ่มต้นโครงการ (Start Point)</span>
+                        <span>จุดเริ่มต้น / จุดดำเนินการหลัก</span>
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -1378,6 +1609,31 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Visual Coordinate & Road Drawing Picker Modal (Lazy-loaded) */}
+      {pickerModalOpen && editingProject && (
+        <Suspense fallback={null}>
+          <LazyCoordinatePickerMapModal
+            isOpen={pickerModalOpen}
+            projectTitle={`${editingProject.projectCode} · ${editingProject.name}`}
+            initialStartPoint={draftRecord.startPoint}
+            initialEndPoint={draftRecord.endPoint}
+            initialSignboardPoint={draftRecord.signboardPoint}
+            initialRoutePath={draftRecord.routePath}
+            initialMode={pickerInitialMode}
+            onClose={() => setPickerModalOpen(false)}
+            onApply={res => {
+              setDraftRecord(prev => ({
+                ...prev,
+                startPoint: res.startPoint ?? prev.startPoint,
+                endPoint: res.endPoint ?? prev.endPoint,
+                signboardPoint: res.signboardPoint ?? prev.signboardPoint,
+                routePath: res.routePath
+              }));
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

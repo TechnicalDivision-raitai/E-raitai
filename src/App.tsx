@@ -1268,11 +1268,16 @@ export default function App() {
           {currentTab === 'project_records' && (
             <ProjectRecordsView
               projects={projects}
+              repairRequests={repairRequests}
               availableYears={availableYears}
               selectedYear={filter.fiscalYear}
               onSelectYear={yr => setFilter(prev => ({ ...prev, fiscalYear: yr }))}
               currentUser={currentUser}
               onSaveProjectRecord={handleSaveProjectRecord}
+              onOpenProjectDetail={p => {
+                setSelectedProjectForDetail(p);
+                setSelectedDetailTab(1);
+              }}
             />
           )}
 
