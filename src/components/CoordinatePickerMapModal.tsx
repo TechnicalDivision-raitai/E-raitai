@@ -12,7 +12,6 @@ import {
   Navigation,
   Route,
   Signpost,
-  Sun,
   Trash2,
   Undo2,
   X
@@ -70,7 +69,6 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<{
     satellite: L.LayerGroup;
-    clarity: L.LayerGroup;
     googleHybrid: L.TileLayer;
     street: L.TileLayer;
   } | null>(null);
@@ -78,7 +76,7 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
 
   const [mode, setMode] = useState<PickerToolMode>(initialMode);
   const modeRef = useRef<PickerToolMode>(initialMode);
-  const [baseLayer, setBaseLayer] = useState<'satellite' | 'clarity' | 'google_hybrid' | 'street'>('satellite');
+  const [baseLayer, setBaseLayer] = useState<'satellite' | 'google_hybrid' | 'street'>('satellite');
   const [isSnappingRoad, setIsSnappingRoad] = useState(false);
 
   const [startPt, setStartPt] = useState<ProjectCoordinatePoint | undefined>(initialStartPoint);
@@ -122,16 +120,6 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
       { maxZoom: 19, opacity: 0.9 }
     );
     const satGroup = L.layerGroup([esriSat, esriLabels]);
-
-    const esriClarity = L.tileLayer(
-      'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, attribution: '© Esri Clarity' }
-    );
-    const esriClarityLabels = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, opacity: 0.9 }
-    );
-    const clarityGroup = L.layerGroup([esriClarity, esriClarityLabels]);
 
     const googleHybrid = L.tileLayer(
       'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=th',
@@ -179,7 +167,7 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
     });
 
     mapRef.current = map;
-    layersRef.current = { satellite: satGroup, clarity: clarityGroup, googleHybrid, street: osm };
+    layersRef.current = { satellite: satGroup, googleHybrid, street: osm };
     drawGroupRef.current = drawGroup;
 
     const t = window.setTimeout(() => map.invalidateSize(), 150);
@@ -202,9 +190,6 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
     if (baseLayer !== 'satellite' && map.hasLayer(layers.satellite)) {
       map.removeLayer(layers.satellite);
     }
-    if (baseLayer !== 'clarity' && map.hasLayer(layers.clarity)) {
-      map.removeLayer(layers.clarity);
-    }
     if (baseLayer !== 'google_hybrid' && map.hasLayer(layers.googleHybrid)) {
       map.removeLayer(layers.googleHybrid);
     }
@@ -214,8 +199,6 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
 
     if (baseLayer === 'satellite' && !map.hasLayer(layers.satellite)) {
       layers.satellite.addTo(map);
-    } else if (baseLayer === 'clarity' && !map.hasLayer(layers.clarity)) {
-      layers.clarity.addTo(map);
     } else if (baseLayer === 'google_hybrid' && !map.hasLayer(layers.googleHybrid)) {
       layers.googleHybrid.addTo(map);
     } else if (baseLayer === 'street' && !map.hasLayer(layers.street)) {
@@ -489,19 +472,6 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
               >
                 <Layers className="w-3.5 h-3.5" />
                 <span>ดาวเทียม</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setBaseLayer('clarity')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                  baseLayer === 'clarity'
-                    ? 'bg-white text-sky-800 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title="ภาพถ่ายดาวเทียมคัดชุดฟ้าใสไร้เมฆบัง (Esri Clarity)"
-              >
-                <Sun className="w-3.5 h-3.5" />
-                <span>ไร้เมฆ (Clarity)</span>
               </button>
               <button
                 type="button"

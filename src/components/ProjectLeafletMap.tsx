@@ -14,7 +14,6 @@ import {
   Navigation,
   Route,
   Signpost,
-  Sun,
   Wrench,
   X
 } from 'lucide-react';
@@ -31,7 +30,7 @@ import {
 } from '../utils/mapGeometry';
 import { REPAIR_STATUS_META } from '../utils/repairHelpers';
 
-type BaseLayerMode = 'satellite' | 'clarity' | 'google_hybrid' | 'street';
+type BaseLayerMode = 'satellite' | 'google_hybrid' | 'street';
 
 interface ProjectLeafletMapProps {
   projects: Project[];
@@ -136,7 +135,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const baseLayersRef = useRef<{
     satellite: L.LayerGroup;
-    clarity: L.LayerGroup;
     googleHybrid: L.TileLayer;
     street: L.TileLayer;
   } | null>(null);
@@ -217,24 +215,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
     const satelliteGroup = L.layerGroup([esriSatellite, esriLabels]);
 
-    const esriClarity = L.tileLayer(
-      'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {
-        maxZoom: 19,
-        attribution: 'ภาพถ่ายดาวเทียมไร้เมฆ © Esri Clarity'
-      }
-    );
-
-    const esriClarityLabels = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-      {
-        maxZoom: 19,
-        opacity: 0.9
-      }
-    );
-
-    const clarityGroup = L.layerGroup([esriClarity, esriClarityLabels]);
-
     const googleHybrid = L.tileLayer(
       'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=th',
       {
@@ -256,7 +236,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     mapInstanceRef.current = map;
     baseLayersRef.current = {
       satellite: satelliteGroup,
-      clarity: clarityGroup,
       googleHybrid,
       street: osmStreet
     };
@@ -276,7 +255,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     };
   }, []);
 
-  // Switch Base Layer (Satellite / Esri Clarity / Google Hybrid / Street)
+  // Switch Base Layer (Satellite / Google Hybrid / Street)
   useEffect(() => {
     const map = mapInstanceRef.current;
     const layers = baseLayersRef.current;
@@ -284,9 +263,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
     if (baseLayer !== 'satellite' && map.hasLayer(layers.satellite)) {
       map.removeLayer(layers.satellite);
-    }
-    if (baseLayer !== 'clarity' && map.hasLayer(layers.clarity)) {
-      map.removeLayer(layers.clarity);
     }
     if (baseLayer !== 'google_hybrid' && map.hasLayer(layers.googleHybrid)) {
       map.removeLayer(layers.googleHybrid);
@@ -297,8 +273,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
     if (baseLayer === 'satellite' && !map.hasLayer(layers.satellite)) {
       layers.satellite.addTo(map);
-    } else if (baseLayer === 'clarity' && !map.hasLayer(layers.clarity)) {
-      layers.clarity.addTo(map);
     } else if (baseLayer === 'google_hybrid' && !map.hasLayer(layers.googleHybrid)) {
       layers.googleHybrid.addTo(map);
     } else if (baseLayer === 'street' && !map.hasLayer(layers.street)) {
@@ -472,19 +446,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setBaseLayer('clarity')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
-                baseLayer === 'clarity'
-                  ? 'bg-white text-sky-800 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="ภาพถ่ายดาวเทียมคัดชุดฟ้าใสไร้เมฆบัง (Esri Clarity)"
-            >
-              <Sun className="w-3.5 h-3.5" />
-              <span>ดาวเทียมไร้เมฆ (Clarity)</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setBaseLayer('google_hybrid')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 baseLayer === 'google_hybrid'
@@ -619,14 +580,20 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
                 <span className="text-slate-600">{selectedProjectEntry.project.budgetCategory}</span>
               </div>
 
-              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1.5 text-xs">
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2 text-xs">
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">สถานที่:</span>
+                  <span className="text-slate-500 shrink-0">สถานที่:</span>
                   <span className="font-semibold text-slate-800 text-right">
                     {selectedProjectEntry.project.location || '-'}
                   </span>
                 </div>
-                <div className="flex justify-between gap-2">
+                <div className="pt-1.5 border-t border-slate-200/70 space-y-0.5">
+                  <div className="text-slate-500">รายละเอียดโครงการ (ขนาด/ปริมาณ):</div>
+                  <div className="font-medium text-slate-800 leading-relaxed whitespace-pre-line">
+                    {selectedProjectEntry.project.description || '-'}
+                  </div>
+                </div>
+                <div className="pt-1.5 border-t border-slate-200/70 flex justify-between gap-2">
                   <span className="text-slate-500">งบประมาณ:</span>
                   <span className="font-bold text-emerald-800 tabular-nums">
                     {formatCurrency(
