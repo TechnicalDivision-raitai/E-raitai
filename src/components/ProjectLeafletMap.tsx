@@ -142,7 +142,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   } | null>(null);
   const featureGroupRef = useRef<L.FeatureGroup | null>(null);
 
-  const [baseLayer, setBaseLayer] = useState<BaseLayerMode>('satellite');
+  const [baseLayer, setBaseLayer] = useState<BaseLayerMode>('street');
   const [showSignboards, setShowSignboards] = useState<boolean>(true);
   const [showRepairs, setShowRepairs] = useState<boolean>(true);
   const [selection, setSelection] = useState<MapSelection>(null);
@@ -249,7 +249,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
       attribution: '© OpenStreetMap'
     });
 
-    satelliteGroup.addTo(map);
+    osmStreet.addTo(map);
 
     const featureGroup = L.featureGroup().addTo(map);
 
@@ -446,6 +446,19 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           <div className="inline-flex flex-wrap items-center p-1 bg-slate-200/80 rounded-xl gap-0.5">
             <button
               type="button"
+              onClick={() => setBaseLayer('street')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                baseLayer === 'street'
+                  ? 'bg-white text-emerald-800 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="แผนที่ลายเส้นถนน (OpenStreetMap)"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>แผนที่ถนน</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setBaseLayer('satellite')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 baseLayer === 'satellite'
@@ -482,19 +495,6 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             >
               <Globe className="w-3.5 h-3.5" />
               <span>Google ดาวเทียม (Hybrid)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBaseLayer('street')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
-                baseLayer === 'street'
-                  ? 'bg-white text-emerald-800 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="แผนที่ลายเส้นถนน (OpenStreetMap)"
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>แผนที่ถนน</span>
             </button>
           </div>
 
