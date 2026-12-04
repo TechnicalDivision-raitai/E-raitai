@@ -46,11 +46,14 @@ interface CoordinatePickerMapModalProps {
 }
 
 function makeEditorPin(color: string, label: string): L.DivIcon {
+  const width = 26;
+  const height = 34;
   return L.divIcon({
     className: 'picker-pin',
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.45);color:#fff;font-size:10px;font-weight:700;font-family:Prompt,sans-serif;">${label}</div>`,
-    iconSize: [24, 24],
-    iconAnchor: [12, 12]
+    html: `<svg width="${width}" height="${height}" viewBox="0 0 28 36" style="display:block;overflow:visible;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.45));"><path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.1 12.5 20.5 12.5 20.5S26.5 23.1 26.5 14C26.5 7.1 20.9 1.5 14 1.5z" fill="${color}" stroke="#ffffff" stroke-width="2.2" /><text x="14" y="14.5" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Prompt,Sarabun,sans-serif" font-size="13" font-weight="800">${label}</text></svg>`,
+    iconSize: [width, height],
+    iconAnchor: [width / 2, height],
+    tooltipAnchor: [0, -Math.round(height * 0.88)]
   });
 }
 
@@ -255,12 +258,12 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
         !eCoord && routePts.length < 2
           ? 'จุดเริ่มต้น / จุดดำเนินการหลัก'
           : 'จุดเริ่มต้น';
-      L.marker(sCoord, { icon: makeEditorPin('#10b981', 'เร') })
+      L.marker(sCoord, { icon: makeEditorPin('#10b981', 'ร') })
         .bindTooltip(startTooltip)
         .addTo(group);
     }
     if (eCoord) {
-      L.marker(eCoord, { icon: makeEditorPin('#f43f5e', 'สุ') })
+      L.marker(eCoord, { icon: makeEditorPin('#f43f5e', 'ส') })
         .bindTooltip('จุดสิ้นสุด')
         .addTo(group);
     }

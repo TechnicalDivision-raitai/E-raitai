@@ -57,27 +57,14 @@ function escapeHtml(raw?: string | null): string {
     .replace(/'/g, '&#39;');
 }
 
-function createPinIcon(colorHex: string, labelText: string, size: number = 14): L.DivIcon {
+function createPinIcon(colorHex: string, labelText: string, size: number = 24): L.DivIcon {
+  const height = Math.round(size * 1.3);
   return L.divIcon({
     className: 'custom-leaflet-pin',
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:9999px;background:${colorHex};border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.45);color:#fff;font-size:9px;font-weight:700;font-family:Prompt,sans-serif;">${labelText}</div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2]
-  });
-}
-
-function createSingleSpotIcon(
-  colorHex: string,
-  labelText: string,
-  size: number = 24,
-  isBuilding: boolean = false
-): L.DivIcon {
-  const radius = isBuilding ? '7px' : '9999px';
-  return L.divIcon({
-    className: 'custom-leaflet-spot-pin',
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:${radius};background:${colorHex};border:2.5px solid #ffffff;box-shadow:0 3px 8px rgba(15,23,42,0.45),0 0 0 2px rgba(255,255,255,0.45);color:#fff;font-size:10px;font-weight:800;font-family:Prompt,sans-serif;">${labelText}</div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2]
+    html: `<svg width="${size}" height="${height}" viewBox="0 0 28 36" style="display:block;overflow:visible;filter:drop-shadow(0 2px 4px rgba(15,23,42,0.45));"><path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.1 12.5 20.5 12.5 20.5S26.5 23.1 26.5 14C26.5 7.1 20.9 1.5 14 1.5z" fill="${colorHex}" stroke="#ffffff" stroke-width="2.2" /><text x="14" y="14.5" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Prompt,Sarabun,sans-serif" font-size="13" font-weight="800">${labelText}</text></svg>`,
+    iconSize: [size, height],
+    iconAnchor: [size / 2, height],
+    tooltipAnchor: [0, -Math.round(height * 0.88)]
   });
 }
 
@@ -342,8 +329,8 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
         const startMarker = L.marker(start, {
           icon: !isLinearRoute
-            ? createSingleSpotIcon(visual.stroke, isBuilding ? 'อ' : 'จุด', isSelected ? 28 : 24, isBuilding)
-            : createPinIcon('#10b981', 'เร', isSelected ? 22 : 18)
+            ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', isSelected ? 32 : 26)
+            : createPinIcon('#10b981', 'ร', isSelected ? 30 : 24)
         }).addTo(group);
         startMarker.bindTooltip(
           buildProjectTooltipHtml(
@@ -363,8 +350,8 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
         const endMarker = L.marker(end, {
           icon: !isLinearRoute
-            ? createSingleSpotIcon(visual.stroke, isBuilding ? 'อ' : 'จุด', isSelected ? 28 : 24, isBuilding)
-            : createPinIcon('#f43f5e', 'สุ', isSelected ? 22 : 18)
+            ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', isSelected ? 32 : 26)
+            : createPinIcon('#f43f5e', 'ส', isSelected ? 30 : 24)
         }).addTo(group);
         endMarker.bindTooltip(
           buildProjectTooltipHtml(
@@ -380,7 +367,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
       if (showSignboards && signboard) {
         const signMarker = L.marker(signboard, {
-          icon: createPinIcon('#9333ea', 'ป', isSelected ? 22 : 18)
+          icon: createPinIcon('#9333ea', 'ป', isSelected ? 28 : 22)
         }).addTo(group);
         signMarker.bindTooltip(
           buildProjectTooltipHtml(project, visual, 'จุดติดตั้งป้ายแสดงโครงการ', 0),
@@ -532,8 +519,8 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
               <span>เกินกำหนดสัญญา</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="px-1 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-bold">อ / จุด</span>
-              <span>งานอาคาร/ซ่อมเฉพาะจุด</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[9px] font-bold">อ / จ</span>
+              <span>งานอาคาร / พิกัดจุดเดียว</span>
             </span>
             <span className="text-slate-400">· ชี้เมาส์หรือคลิกเพื่อดูข้อมูลและนำทาง Google Maps</span>
           </div>
