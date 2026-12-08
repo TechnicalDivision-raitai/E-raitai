@@ -113,9 +113,6 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [openDriveLinkTarget, setOpenDriveLinkTarget] = useState<
     AttachmentFile['category'] | 'archive' | null
   >(null);
-  const [tab5AttachmentCategory, setTab5AttachmentCategory] = useState<
-    'notice' | 'operation' | 'delivery' | 'inspection' | 'disbursement'
-  >('inspection');
   const [driveLinkName, setDriveLinkName] = useState<string>('');
   const [driveLinkUrl, setDriveLinkUrl] = useState<string>('');
   const [driveLinkError, setDriveLinkError] = useState<string | null>(null);
@@ -822,7 +819,6 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setLivePositionOverrides({});
       setLiveContractorOverrides({});
       setOpenDriveLinkTarget(null);
-      setTab5AttachmentCategory('inspection');
       setDriveLinkName('');
       setDriveLinkUrl('');
       setDriveLinkError(null);
@@ -3894,50 +3890,21 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   ไฟล์แนบหนังสือแจ้งเข้าทำงาน ส่งมอบ ตรวจรับ และฎีกาเบิกจ่าย
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={tab5AttachmentCategory}
-                    onChange={e => {
-                      const nextCat = e.target.value as
-                        | 'notice'
-                        | 'operation'
-                        | 'delivery'
-                        | 'inspection'
-                        | 'disbursement';
-                      setTab5AttachmentCategory(nextCat);
-                      if (
-                        openDriveLinkTarget === 'notice' ||
-                        openDriveLinkTarget === 'operation' ||
-                        openDriveLinkTarget === 'delivery' ||
-                        openDriveLinkTarget === 'inspection' ||
-                        openDriveLinkTarget === 'disbursement'
-                      ) {
-                        setOpenDriveLinkTarget(nextCat);
-                      }
-                    }}
-                    className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                    title="เลือกหมวดหมู่ของไฟล์ที่ต้องการแนบ เพื่อให้ไปแสดงตรงหน้าในรายละเอียดโครงการ"
-                  >
-                    <option value="notice">หมวด: หนังสือแจ้งเข้าทำงาน (แท็บ 5)</option>
-                    <option value="operation">หมวด: การดำเนินงาน / เอกสารระหว่างทำงาน (แท็บ 5)</option>
-                    <option value="delivery">หมวด: หนังสือส่งมอบงาน (แท็บ 5)</option>
-                    <option value="inspection">หมวด: ใบตรวจรับงาน / รายงานผลตรวจรับ (แท็บ 6)</option>
-                    <option value="disbursement">หมวด: ฎีกาเบิกจ่ายเงิน (แท็บ 7)</option>
-                  </select>
                   <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium border border-slate-300 whitespace-nowrap shrink-0">
                     <Upload className="w-3.5 h-3.5" />
                     <span>เลือกไฟล์แนบ...</span>
                     <input
                       type="file"
                       multiple
-                      onChange={e => handleFileUpload(e, tab5AttachmentCategory)}
+                      onChange={e => handleFileUpload(e, 'delivery')}
                       className="hidden"
                     />
                   </label>
                   <button
                     type="button"
-                    onClick={() => toggleDriveLinkForm(tab5AttachmentCategory)}
+                    onClick={() => toggleDriveLinkForm('delivery')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition whitespace-nowrap shrink-0 ${
-                      openDriveLinkTarget === tab5AttachmentCategory
+                      openDriveLinkTarget === 'delivery'
                         ? 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700'
                         : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border-sky-300'
                     }`}
@@ -3951,16 +3918,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
 
                 {renderDriveLinkInlineForm(
-                  tab5AttachmentCategory,
-                  tab5AttachmentCategory === 'inspection'
-                    ? 'เช่น รายงานผลการตรวจรับงานจ้าง.pdf'
-                    : tab5AttachmentCategory === 'disbursement'
-                    ? 'เช่น ฎีกาเบิกจ่ายเงินค่าจ้าง.pdf'
-                    : tab5AttachmentCategory === 'operation'
-                    ? 'เช่น บันทึกขอขยายสัญญา / เอกสารระหว่างดำเนินงาน.pdf'
-                    : tab5AttachmentCategory === 'notice'
-                    ? 'เช่น หนังสือแจ้งเข้าทำงาน.pdf'
-                    : 'เช่น หนังสือส่งมอบงานและเอกสารตรวจรับ/ฎีกา.pdf'
+                  'delivery',
+                  'เช่น หนังสือส่งมอบงาน / ใบตรวจรับ / ฎีกาเบิกจ่าย.pdf'
                 )}
 
                 <div className="mt-2 space-y-1">

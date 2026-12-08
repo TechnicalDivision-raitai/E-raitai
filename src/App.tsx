@@ -1099,7 +1099,9 @@ export default function App() {
       <div
         className={`${
           isSidebarCollapsed ? 'lg:pl-0' : 'lg:pl-64'
-        } flex-1 flex flex-col min-w-0 transition-all duration-300`}
+        } flex-1 flex flex-col min-w-0 transition-all duration-300 ${
+          selectedProjectForDetail ? 'no-print' : ''
+        }`}
       >
         {/* Top Header */}
         <Header
