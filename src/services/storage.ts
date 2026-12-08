@@ -5,6 +5,7 @@ import {
   DEFAULT_GOOGLE_SCRIPT_URL,
   DriveUploadOptions,
   DriveUploadResult,
+  buildDriveFolderDisplayPath,
   extractGoogleDriveFileId,
   trashFileInGoogleDrive,
   uploadFileToGoogleDrive
@@ -53,7 +54,7 @@ export async function uploadFileToDrive(
   return uploadFileToGoogleDrive(file, folderNameOrOptions);
 }
 
-export { trashFileInGoogleDrive, extractGoogleDriveFileId };
+export { trashFileInGoogleDrive, extractGoogleDriveFileId, buildDriveFolderDisplayPath };
 
 export function getStoredProjects(): Project[] {
   try {

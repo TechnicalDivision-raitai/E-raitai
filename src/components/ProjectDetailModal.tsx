@@ -50,6 +50,7 @@ import {
 import { STATUS_LABELS } from '../utils/excelExport';
 import { ProjectArchiveAttachment } from '../types/project';
 import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
+import { buildDriveFolderDisplayPath } from '../services/storage';
 
 interface ProjectDetailModalProps {
   project: Project | null;
@@ -149,7 +150,9 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
       fileName: att.name,
       fileUrl: att.url,
       driveFileId: att.driveFileId,
-      folderName: att.driveFolderName || project.projectCode,
+      folderName:
+        att.driveFolderName ||
+        buildDriveFolderDisplayPath(project.fiscalYear, project.projectCode),
       onRemoveFromState: () => {
         const remaining = (project.attachments || []).filter(a => a.id !== att.id);
         const nextFileUrl =
@@ -173,7 +176,9 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
       fileName: file.name,
       fileUrl: file.url,
       driveFileId: file.driveFileId,
-      folderName: file.driveFolderName || project.projectCode,
+      folderName:
+        file.driveFolderName ||
+        buildDriveFolderDisplayPath(project.fiscalYear, project.projectCode),
       onRemoveFromState: () => {
         onUpdateProject({
           ...project,

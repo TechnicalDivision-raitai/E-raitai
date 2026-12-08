@@ -341,7 +341,7 @@ export const UserManualModal: React.FC<UserManualModalProps> = () => {
               },
               {
                 title: 'สำรองข้อมูล Google Sheet & Drive อัตโนมัติ',
-                desc: 'ซิงค์ข้อมูลทะเบียนโครงการ สร้างโฟลเดอร์แยกตามรหัสโครงการ และสั่งย้ายไฟล์ลงถังขยะ Drive ได้โดยตรง'
+                desc: 'ซิงค์ข้อมูลทะเบียนโครงการ จัดระเบียบโฟลเดอร์แยกปีงบประมาณ > รหัสโครงการ และสั่งย้ายไฟล์ลงถังขยะ Drive ได้โดยตรง'
               }
             ].map((test, idx) => (
               <div key={idx} className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">

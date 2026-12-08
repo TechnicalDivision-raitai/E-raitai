@@ -24,7 +24,7 @@ import {
   RepairUrgency
 } from '../types/project';
 import { AutoSuggestInput } from './AutoSuggestInput';
-import { uploadFileToDrive } from '../services/storage';
+import { uploadFileToDrive, buildDriveFolderDisplayPath } from '../services/storage';
 import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
 import { createImagePreviewDataUrl } from './ProjectRecordsView';
 import { getCurrentThaiFiscalYear } from '../utils/thaiDate';
@@ -171,7 +171,11 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const targetFolder = formData.requestCode?.trim() || 'คำร้องซ่อมแซม';
+    const targetFolder = buildDriveFolderDisplayPath(
+      formData.fiscalYear,
+      formData.requestCode,
+      'คำร้องซ่อมแซม'
+    );
 
     Swal.fire({
       title: 'กำลังอัปโหลดไฟล์แนบ...',
@@ -186,6 +190,7 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
         const [previewDataUrl, driveRes] = await Promise.all([
           createImagePreviewDataUrl(file),
           uploadFileToDrive(file, {
+            fiscalYear: formData.fiscalYear,
             projectCode: formData.requestCode,
             subFolderName: formData.requestCode
           })
@@ -277,7 +282,9 @@ export const RepairRequestModal: React.FC<RepairRequestModalProps> = ({
       fileName: targetAtt?.name,
       fileUrl: targetAtt?.url,
       driveFileId: targetAtt?.driveFileId,
-      folderName: targetAtt?.driveFolderName || formData.requestCode,
+      folderName:
+        targetAtt?.driveFolderName ||
+        buildDriveFolderDisplayPath(formData.fiscalYear, formData.requestCode, 'คำร้องซ่อมแซม'),
       onRemoveFromState: () => {
         setFormData(prev => ({
           ...prev,

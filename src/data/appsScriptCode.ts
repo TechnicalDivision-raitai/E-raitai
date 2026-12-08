@@ -1,9 +1,9 @@
-export const LATEST_GAS_VERSION = 'v2.1.0';
-export const LATEST_GAS_UPDATED_AT = '30 พ.ย. 2569';
+export const LATEST_GAS_VERSION = 'v2.2.0';
+export const LATEST_GAS_UPDATED_AT = '7 ธ.ค. 2569';
 
 export const LATEST_GAS_CHANGELOG: string[] = [
-  'รองรับการสร้างโฟลเดอร์ย่อยใน Google Drive แยกตามรหัสโครงการอัตโนมัติ (subFolderName / projectCode) ภายใต้โฟลเดอร์หลัก',
-  'เพิ่มคำสั่ง action: "trashFile" สำหรับสั่งย้ายไฟล์แนบใน Google Drive ลงถังขยะ (setTrashed(true)) จากหน้าระบบโดยตรง',
+  'จัดระเบียบโฟลเดอร์ไฟล์แนบ Google Drive เป็น 2 ชั้นอัตโนมัติ: ปีงบประมาณ <ปี> / <รหัสโครงการ> (เช่น ปีงบประมาณ 2569 / ถ.69-001)',
+  'รองรับคำสั่ง action: "trashFile" สำหรับสั่งย้ายไฟล์แนบใน Google Drive ลงถังขยะ (setTrashed(true)) จากหน้าระบบโดยตรง',
   'รวมระบบซิงค์ทะเบียนโครงการ (Projects), คำร้องซ่อมแซม (RepairRequests) และคิวสารบรรณ (SarabanQueue) ครบจบในไฟล์เดียว'
 ];
 
@@ -13,7 +13,7 @@ export const LATEST_GAS_CHANGELOG: string[] = [
  */
 export const LATEST_FULL_GAS_CODE = String.raw`// ============================================================================
 // Google Apps Script (Code.gs) - ระบบบริหารงานโครงการ กองช่าง อบต.ไร่ใต้
-// เวอร์ชันล่าสุด: v2.1.0 (รองรับโฟลเดอร์แยกตามรหัสโครงการ + ย้ายไฟล์ลงถังขยะ Drive)
+// เวอร์ชันล่าสุด: v2.2.0 (จัดระเบียบโฟลเดอร์ Drive แยกปีงบประมาณ > รหัสโครงการ + ย้ายไฟล์ลงถังขยะ)
 // วิธีใช้งาน: คัดลอกโค้ดทั้งหมดนี้วางทับไฟล์ Code.gs เดิม แล้วกด
 // Deploy > Manage deployments > แก้ไข (รูปดินสอ) > Version: New version > Deploy
 // ============================================================================
@@ -36,7 +36,7 @@ function doGet(e) {
     if (action === 'ping') {
       return createJsonResponse({
         status: 'success',
-        version: '2.1.0',
+        version: '2.2.0',
         message: 'Google Apps Script API พร้อมทำงาน',
         timestamp: new Date().toISOString()
       });
@@ -88,7 +88,7 @@ function doPost(e) {
     if (action === 'ping') {
       return createJsonResponse({
         status: 'success',
-        version: '2.1.0',
+        version: '2.2.0',
         message: 'Pong',
         timestamp: new Date().toISOString()
       });
@@ -504,7 +504,7 @@ function writeRepairRequestsToSheet_(items, sheetName) {
 }
 
 // ============================================================================
-// 3. จัดการไฟล์ Google Drive (สร้างโฟลเดอร์แยกตามรหัสโครงการ + ย้ายไฟล์ลงถังขยะ)
+// 3. จัดการไฟล์ Google Drive (แยกโฟลเดอร์ปีงบประมาณ > รหัสโครงการ + ย้ายลงถังขยะ)
 // ============================================================================
 
 function sanitizeDriveSubfolderName_(name) {
@@ -532,6 +532,9 @@ function saveFileToDrive(payload) {
   const mimeType = payload.mimeType || 'application/pdf';
   const fileData = payload.fileData;
   const folderId = payload.folderId ? String(payload.folderId).trim() : '';
+  const rawYearFolder =
+    (payload.yearFolderName && String(payload.yearFolderName).trim()) ||
+    (payload.fiscalYear ? 'ปีงบประมาณ ' + String(payload.fiscalYear).trim() : '');
   const rawSubFolder = payload.subFolderName || payload.projectCode || payload.folderName || '';
 
   if (!fileData) {
@@ -556,8 +559,13 @@ function saveFileToDrive(payload) {
     }
   }
 
-  // สร้าง/เลือกโฟลเดอร์ย่อยตามรหัสโครงการภายใต้โฟลเดอร์หลัก
-  const targetFolder = getOrCreateDriveSubfolder_(parentFolder, rawSubFolder);
+  // ชั้นที่ 1: โฟลเดอร์ปีงบประมาณภายใต้โฟลเดอร์หลัก (เช่น ปีงบประมาณ 2569)
+  const yearFolder = rawYearFolder
+    ? getOrCreateDriveSubfolder_(parentFolder, rawYearFolder)
+    : parentFolder;
+
+  // ชั้นที่ 2: โฟลเดอร์ย่อยตามรหัสโครงการ/รหัสคำร้อง ภายใต้ปีงบประมาณ (เช่น ถ.69-001)
+  const targetFolder = getOrCreateDriveSubfolder_(yearFolder, rawSubFolder);
 
   const decodedBytes = Utilities.base64Decode(fileData);
   const blob = Utilities.newBlob(decodedBytes, mimeType, fileName);
@@ -570,12 +578,18 @@ function saveFileToDrive(payload) {
     // ข้ามหากโดเมนไม่อนุญาตให้แชร์สาธารณะ
   }
 
+  const hasYearFolder = yearFolder.getId() !== parentFolder.getId();
+  const hasSubFolder = targetFolder.getId() !== yearFolder.getId();
+  const folderPath = hasYearFolder && hasSubFolder
+    ? yearFolder.getName() + ' / ' + targetFolder.getName()
+    : targetFolder.getName();
+
   return {
     fileId: file.getId(),
     fileName: file.getName(),
     fileUrl: file.getUrl(),
     folderId: targetFolder.getId(),
-    folderName: targetFolder.getName()
+    folderName: folderPath
   };
 }
 

@@ -36,7 +36,7 @@ import {
   UserProfile
 } from '../types/project';
 import { formatThaiDate, formatThaiDateTime } from '../utils/thaiDate';
-import { uploadFileToDrive } from '../services/storage';
+import { uploadFileToDrive, buildDriveFolderDisplayPath } from '../services/storage';
 import { confirmAndTrashDriveAttachment } from '../utils/driveTrashHelper';
 import {
   calculatePolylineDistanceMeters,
@@ -425,7 +425,11 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
 
-    const targetFolder = editingProject?.projectCode?.trim() || 'เอกสารโครงการ';
+    const targetFolder = buildDriveFolderDisplayPath(
+      editingProject?.fiscalYear,
+      editingProject?.projectCode,
+      'เอกสารโครงการ'
+    );
 
     Swal.fire({
       title: 'กำลังอัปโหลดรูปภาพ/ไฟล์โครงการ...',
@@ -443,6 +447,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
         const [previewDataUrl, driveRes] = await Promise.all([
           createImagePreviewDataUrl(file),
           uploadFileToDrive(file, {
+            fiscalYear: editingProject?.fiscalYear,
             projectCode: editingProject?.projectCode,
             subFolderName: editingProject?.projectCode
           })
@@ -487,7 +492,9 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
       fileName: file.name,
       fileUrl: file.url,
       driveFileId: file.driveFileId,
-      folderName: file.driveFolderName || editingProject?.projectCode,
+      folderName:
+        file.driveFolderName ||
+        buildDriveFolderDisplayPath(editingProject?.fiscalYear, editingProject?.projectCode),
       onRemoveFromState: () => {
         setDraftRecord(prev => ({
           ...prev,

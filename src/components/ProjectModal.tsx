@@ -57,7 +57,7 @@ import {
   hasDeliveryRecordData,
   hasWorkNoticeRecordData
 } from '../utils/thaiDate';
-import { uploadFileToDrive } from '../services/storage';
+import { uploadFileToDrive, buildDriveFolderDisplayPath } from '../services/storage';
 import {
   confirmAndTrashDriveAttachment,
   showDriveGasScriptModal
@@ -1320,12 +1320,16 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     }));
   };
 
-  // File Upload Helper with Google Drive integration (per-projectCode subfolder)
+  // File Upload Helper with Google Drive integration (fiscalYear -> projectCode subfolder)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, category: AttachmentFile['category']) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const targetFolder = formData.projectCode?.trim() || 'เอกสารโครงการ';
+    const targetFolder = buildDriveFolderDisplayPath(
+      formData.fiscalYear,
+      formData.projectCode,
+      'เอกสารโครงการ'
+    );
 
     Swal.fire({
       title: 'กำลังอัปโหลดไฟล์แนบ...',
@@ -1341,6 +1345,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     for (const file of Array.from(files)) {
       try {
         const driveRes = await uploadFileToDrive(file, {
+          fiscalYear: formData.fiscalYear,
           projectCode: formData.projectCode,
           subFolderName: formData.projectCode
         });
@@ -1590,7 +1595,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       fileName: targetAtt?.name || fileName,
       fileUrl: targetAtt?.url,
       driveFileId: targetAtt?.driveFileId,
-      folderName: targetAtt?.driveFolderName || formData.projectCode,
+      folderName:
+        targetAtt?.driveFolderName ||
+        buildDriveFolderDisplayPath(formData.fiscalYear, formData.projectCode),
       onRemoveFromState: () => {
         setFormData(prev => {
           const remaining = prev.attachments.filter(a => a.id !== id);
@@ -1615,7 +1622,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       fileName: file.name,
       fileUrl: file.url,
       driveFileId: file.driveFileId,
-      folderName: file.driveFolderName || formData.projectCode,
+      folderName:
+        file.driveFolderName ||
+        buildDriveFolderDisplayPath(formData.fiscalYear, formData.projectCode),
       onRemoveFromState: () => {
         setFormData(prev => ({
           ...prev,
@@ -1822,7 +1831,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const targetFolder = formData.projectCode?.trim() || 'เอกสารโครงการ';
+    const targetFolder = buildDriveFolderDisplayPath(
+      formData.fiscalYear,
+      formData.projectCode,
+      'เอกสารโครงการ'
+    );
 
     Swal.fire({
       title: 'กำลังอัปโหลดรูปภาพ/ไฟล์โครงการ...',
@@ -1839,6 +1852,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         const [previewDataUrl, driveRes] = await Promise.all([
           createImagePreviewDataUrl(file),
           uploadFileToDrive(file, {
+            fiscalYear: formData.fiscalYear,
             projectCode: formData.projectCode,
             subFolderName: formData.projectCode
           })

@@ -132,6 +132,8 @@ export async function syncProjectsToGoogleSheet(
 
 export interface DriveUploadOptions {
   folderName?: string;
+  fiscalYear?: number | string;
+  yearFolderName?: string;
   projectCode?: string;
   subFolderName?: string;
 }
@@ -167,7 +169,7 @@ export function extractGoogleDriveFileId(url?: string): string {
 }
 
 /**
- * Sanitize folder name for Google Drive subfolder creation (e.g. projectCode)
+ * Sanitize folder name for Google Drive subfolder creation (e.g. projectCode or fiscal year)
  */
 export function sanitizeDriveFolderName(name?: string): string {
   if (!name) return '';
@@ -179,8 +181,37 @@ export function sanitizeDriveFolderName(name?: string): string {
 }
 
 /**
+ * Format fiscal year into top-level Drive folder name (e.g. "ปีงบประมาณ 2569")
+ */
+export function formatFiscalYearDriveFolder(fiscalYear?: number | string): string {
+  if (fiscalYear === undefined || fiscalYear === null) return '';
+  const raw = String(fiscalYear).trim();
+  if (!raw) return '';
+  if (raw.startsWith('ปีงบประมาณ')) {
+    return sanitizeDriveFolderName(raw);
+  }
+  return sanitizeDriveFolderName(`ปีงบประมาณ ${raw}`);
+}
+
+/**
+ * Build human-readable Drive folder path for UI display & metadata
+ * Example: "ปีงบประมาณ 2569 / ถ.69-001"
+ */
+export function buildDriveFolderDisplayPath(
+  fiscalYear?: number | string,
+  subFolderName?: string,
+  fallback = 'เอกสารโครงการ'
+): string {
+  const yearPart = formatFiscalYearDriveFolder(fiscalYear);
+  const subPart = sanitizeDriveFolderName(subFolderName) || fallback;
+  return [yearPart, subPart].filter(Boolean).join(' / ');
+}
+
+/**
  * Upload an attachment file to Google Drive via Google Apps Script
- * Automatically passes projectCode / subFolderName so GAS creates/uses a dedicated folder per project code
+ * Creates 2-level hierarchy inside root Drive folder:
+ * 1) ปีงบประมาณ <fiscalYear> (if provided)
+ * 2) <subFolderName / projectCode>
  */
 export async function uploadFileToGoogleDrive(
   file: File,
@@ -191,8 +222,12 @@ export async function uploadFileToGoogleDrive(
       ? { folderName: folderNameOrOptions }
       : folderNameOrOptions || {};
 
+  const yearFolderClean =
+    sanitizeDriveFolderName(options.yearFolderName) ||
+    formatFiscalYearDriveFolder(options.fiscalYear);
   const projectCodeClean = sanitizeDriveFolderName(options.projectCode);
   const subFolderClean = sanitizeDriveFolderName(options.subFolderName || options.projectCode);
+  const fallbackHierarchyPath = [yearFolderClean, subFolderClean].filter(Boolean).join(' / ');
   const folderName =
     subFolderClean ||
     sanitizeDriveFolderName(options.folderName) ||
@@ -219,6 +254,11 @@ export async function uploadFileToGoogleDrive(
             fileData: base64Data,
             folderId: DEFAULT_DRIVE_FOLDER_ID,
             folderName,
+            fiscalYear:
+              options.fiscalYear !== undefined && options.fiscalYear !== null
+                ? String(options.fiscalYear).trim()
+                : '',
+            yearFolderName: yearFolderClean,
             subFolderName: subFolderClean,
             projectCode: projectCodeClean
           }),
@@ -237,7 +277,7 @@ export async function uploadFileToGoogleDrive(
               fileUrl: result.fileUrl,
               fileId: resolvedId,
               folderId: result.folderId,
-              folderName: result.folderName || subFolderClean || folderName,
+              folderName: result.folderName || fallbackHierarchyPath || folderName,
               fallbackLocal: false
             });
             return;
@@ -1035,8 +1075,13 @@ function handleUploadFileByProjectCode_(payload) {
       parentFolder = byName.hasNext() ? byName.next() : DriveApp.createFolder(ROOT_DRIVE_FOLDER_NAME_);
     }
 
+    var rawYear =
+      (payload && payload.yearFolderName && String(payload.yearFolderName).trim()) ||
+      (payload && payload.fiscalYear ? 'ปีงบประมาณ ' + String(payload.fiscalYear).trim() : '');
+    var yearFolder = rawYear ? getOrCreateDriveSubfolder_(parentFolder, rawYear) : parentFolder;
+
     var rawSub = (payload && (payload.subFolderName || payload.projectCode || payload.folderName)) || '';
-    var targetFolder = getOrCreateDriveSubfolder_(parentFolder, rawSub);
+    var targetFolder = getOrCreateDriveSubfolder_(yearFolder, rawSub);
 
     var fileName = (payload && payload.fileName) || ('file_' + Date.now());
     var mimeType = (payload && payload.mimeType) || 'application/octet-stream';
@@ -1050,13 +1095,19 @@ function handleUploadFileByProjectCode_(payload) {
       // กรณีบัญชีองค์กรจำกัดสิทธิ์การแชร์สาธารณะ ยังคงบันทึกไฟล์สำเร็จตามปกติ
     }
 
+    var hasYear = yearFolder.getId() !== parentFolder.getId();
+    var hasSub = targetFolder.getId() !== yearFolder.getId();
+    var folderPath = hasYear && hasSub
+      ? (yearFolder.getName() + ' / ' + targetFolder.getName())
+      : targetFolder.getName();
+
     return driveJsonOut_({
       status: 'success',
       fileId: createdFile.getId(),
       fileUrl: createdFile.getUrl(),
       fileName: createdFile.getName(),
       folderId: targetFolder.getId(),
-      folderName: targetFolder.getName()
+      folderName: folderPath
     });
   } catch (err) {
     return driveJsonOut_({
