@@ -897,9 +897,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               </div>
               <SectionAttachments
                 attachments={project.attachments}
-                categories={['notice', 'delivery']}
+                categories={['notice', 'operation', 'delivery']}
                 filterFn={a =>
                   a.category === 'notice' ||
+                  a.category === 'operation' ||
                   (a.category === 'delivery' &&
                     (!/ตรวจรับ|ฎีกา|เบิกจ่าย/i.test(a.name || '') || /ส่งมอบ|แจ้งเข้า/i.test(a.name || '')))
                 }

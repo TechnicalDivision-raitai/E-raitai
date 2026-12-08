@@ -618,6 +618,7 @@ export function getFirstAttachmentTab(p?: Partial<Project> | null): number {
     case 'contract':
       return 4;
     case 'notice':
+    case 'operation':
     case 'delivery':
       return 5;
     case 'inspection':

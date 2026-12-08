@@ -114,7 +114,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     AttachmentFile['category'] | 'archive' | null
   >(null);
   const [tab5AttachmentCategory, setTab5AttachmentCategory] = useState<
-    'notice' | 'delivery' | 'inspection' | 'disbursement'
+    'notice' | 'operation' | 'delivery' | 'inspection' | 'disbursement'
   >('inspection');
   const [driveLinkName, setDriveLinkName] = useState<string>('');
   const [driveLinkUrl, setDriveLinkUrl] = useState<string>('');
@@ -1391,6 +1391,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     order: 'คำสั่งควบคุมงาน/ตรวจรับ',
     contract: 'สัญญาจ้างและแบบแปลน',
     notice: 'หนังสือแจ้งเข้าทำงาน',
+    operation: 'การดำเนินงาน (ระหว่างทำงาน)',
     delivery: 'หนังสือส่งมอบงาน',
     inspection: 'รายงานผลตรวจรับงาน',
     disbursement: 'ฎีกาเบิกจ่ายเงิน',
@@ -3896,10 +3897,16 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   <select
                     value={tab5AttachmentCategory}
                     onChange={e => {
-                      const nextCat = e.target.value as 'notice' | 'delivery' | 'inspection' | 'disbursement';
+                      const nextCat = e.target.value as
+                        | 'notice'
+                        | 'operation'
+                        | 'delivery'
+                        | 'inspection'
+                        | 'disbursement';
                       setTab5AttachmentCategory(nextCat);
                       if (
                         openDriveLinkTarget === 'notice' ||
+                        openDriveLinkTarget === 'operation' ||
                         openDriveLinkTarget === 'delivery' ||
                         openDriveLinkTarget === 'inspection' ||
                         openDriveLinkTarget === 'disbursement'
@@ -3911,6 +3918,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     title="เลือกหมวดหมู่ของไฟล์ที่ต้องการแนบ เพื่อให้ไปแสดงตรงหน้าในรายละเอียดโครงการ"
                   >
                     <option value="notice">หมวด: หนังสือแจ้งเข้าทำงาน (แท็บ 5)</option>
+                    <option value="operation">หมวด: การดำเนินงาน / เอกสารระหว่างทำงาน (แท็บ 5)</option>
                     <option value="delivery">หมวด: หนังสือส่งมอบงาน (แท็บ 5)</option>
                     <option value="inspection">หมวด: ใบตรวจรับงาน / รายงานผลตรวจรับ (แท็บ 6)</option>
                     <option value="disbursement">หมวด: ฎีกาเบิกจ่ายเงิน (แท็บ 7)</option>
@@ -3938,7 +3946,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     <span>+ แนบลิงก์ Drive (URL)</span>
                   </button>
                   <span className="text-xs text-slate-400">
-                    {formData.attachments.filter(a => ['notice', 'delivery', 'inspection', 'disbursement'].includes(a.category)).length} ไฟล์แนบในหมวดนี้
+                    {formData.attachments.filter(a => ['notice', 'operation', 'delivery', 'inspection', 'disbursement'].includes(a.category)).length} ไฟล์แนบในหมวดนี้
                   </span>
                 </div>
 
@@ -3948,6 +3956,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     ? 'เช่น รายงานผลการตรวจรับงานจ้าง.pdf'
                     : tab5AttachmentCategory === 'disbursement'
                     ? 'เช่น ฎีกาเบิกจ่ายเงินค่าจ้าง.pdf'
+                    : tab5AttachmentCategory === 'operation'
+                    ? 'เช่น บันทึกขอขยายสัญญา / เอกสารระหว่างดำเนินงาน.pdf'
                     : tab5AttachmentCategory === 'notice'
                     ? 'เช่น หนังสือแจ้งเข้าทำงาน.pdf'
                     : 'เช่น หนังสือส่งมอบงานและเอกสารตรวจรับ/ฎีกา.pdf'
@@ -3955,7 +3965,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
                 <div className="mt-2 space-y-1">
                   {formData.attachments
-                    .filter(a => ['notice', 'delivery', 'inspection', 'disbursement'].includes(a.category))
+                    .filter(a => ['notice', 'operation', 'delivery', 'inspection', 'disbursement'].includes(a.category))
                     .map(att => (
                       <div
                         key={att.id}
@@ -3988,6 +3998,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                             title="เปลี่ยนหมวดหมู่การแสดงผลในหน้ารายละเอียด"
                           >
                             <option value="notice">{ATTACHMENT_CATEGORY_LABELS.notice}</option>
+                            <option value="operation">{ATTACHMENT_CATEGORY_LABELS.operation}</option>
                             <option value="delivery">{ATTACHMENT_CATEGORY_LABELS.delivery}</option>
                             <option value="inspection">{ATTACHMENT_CATEGORY_LABELS.inspection}</option>
                             <option value="disbursement">{ATTACHMENT_CATEGORY_LABELS.disbursement}</option>
