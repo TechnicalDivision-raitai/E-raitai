@@ -64,7 +64,7 @@ const ExcelMultiSelectDropdown: React.FC<ExcelMultiSelectDropdownProps> = ({
   options,
   selectedValues,
   onChange,
-  placeholder = 'ทั้งหมด (คลิกเพื่อติ๊กเลือก)',
+  placeholder = 'ทั้งหมด (คลิกเพื่อเลือก)',
   searchable = false,
   searchPlaceholder = 'ค้นหา...'
 }) => {
@@ -464,7 +464,7 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                 <CheckSquare className="w-4 h-4 text-emerald-700" />
-                <span>ตัวเลือกกรองข้อมูลแบบ Excel (คลิกเพื่อติ๊กเลือกได้หลายค่า)</span>
+                <span>ตัวเลือกกรองข้อมูลแบบ Excel (คลิกเพื่อเลือกได้หลายค่า)</span>
               </h4>
             </div>
 
