@@ -416,3 +416,149 @@ export function downloadSampleExcelTemplate() {
   XLSX.utils.book_append_sheet(wb, guideWs, 'คู่มือการกรอกข้อมูล');
   XLSX.writeFile(wb, 'แบบฟอร์มนำเข้าโครงการกองช่าง.xlsx');
 }
+
+export interface ExportFilteredSubItem {
+  stageLabel: string;
+  title: string;
+  dateLabel?: string;
+  statusLabel?: string;
+  amount?: number;
+  details?: string;
+}
+
+export interface ExportFilteredProjectResult {
+  project: Project;
+  matchedItems: ExportFilteredSubItem[];
+}
+
+export function exportFilteredResultsToExcel(
+  results: ExportFilteredProjectResult[],
+  activeChips: Array<{ key: string; label: string }>,
+  filename = 'ผลลัพธ์การกรองทะเบียนโครงการ.xlsx'
+) {
+  const projectRows = results.map(({ project: p, matchedItems }, idx) => {
+    const latestNotice = p.workNotices?.[p.workNotices.length - 1];
+    const latestDelivery = p.deliveries?.[p.deliveries.length - 1];
+    const latestInspection = p.inspections?.[p.inspections.length - 1];
+    const latestDisbursement = p.disbursements?.[p.disbursements.length - 1];
+    const totalDisbursed = (p.disbursements || []).reduce((sum, d) => sum + (d.amount || 0), 0);
+    const matchedSummary = matchedItems
+      .map(
+        m =>
+          `[${m.stageLabel}] ${m.title}${m.dateLabel ? ` (${m.dateLabel})` : ''}${
+            m.statusLabel ? ` - ${m.statusLabel}` : ''
+          }`
+      )
+      .join(' | ');
+
+    return {
+      'ลำดับ': idx + 1,
+      'รหัสโครงการ': p.projectCode,
+      'ปีงบประมาณ': p.fiscalYear,
+      'ชื่อโครงการ': p.name,
+      'หมวดงบประมาณ': p.budgetCategory,
+      'งบประมาณอนุมัติ (บาท)': p.approvedBudget || 0,
+      'วงเงินสัญญา (บาท)': p.contractAmount || 0,
+      'ชื่อผู้รับจ้าง': p.contractorName || '',
+      'เลขที่สัญญา': p.contractNo || '',
+      'วันที่เริ่มสัญญา': p.startDate ? formatThaiDate(p.startDate) : '',
+      'วันที่สิ้นสุดสัญญา': p.endDate ? formatThaiDate(p.endDate) : '',
+      'เลขที่หนังสือขออนุมัติ': p.approvalRequestNo || '',
+      'วันที่หนังสือขออนุมัติ': p.approvalRequestDate ? formatThaiDate(p.approvalRequestDate) : '',
+      'แจ้งเข้างานล่าสุด': latestNotice?.bookNo
+        ? `${latestNotice.bookNo}${latestNotice.bookDate ? ` (${formatThaiDate(latestNotice.bookDate)})` : ''}`
+        : '',
+      'ส่งมอบงานล่าสุด': latestDelivery?.actualDeliveryDate || latestDelivery?.bookDate
+        ? formatThaiDate(latestDelivery.actualDeliveryDate || latestDelivery.bookDate)
+        : '',
+      'ตรวจรับล่าสุด': latestInspection?.inspectionDate
+        ? `${formatThaiDate(latestInspection.inspectionDate)} (${
+            INSPECTION_RESULT_LABELS[latestInspection.result] || latestInspection.result
+          })`
+        : '',
+      'ยอดเบิกจ่ายรวม (บาท)': totalDisbursed || 0,
+      'ฎีกาเบิกจ่ายล่าสุด': latestDisbursement?.petitionNo || '',
+      'สถานะโครงการ': STATUS_LABELS[p.status] || p.status,
+      'จำนวนรายการย่อยที่ตรงเงื่อนไข': matchedItems.length,
+      'สรุปรายการย่อยที่ตรงเงื่อนไข': matchedSummary || '-'
+    };
+  });
+
+  const wb = XLSX.utils.book_new();
+  const wsProjects = XLSX.utils.json_to_sheet(projectRows);
+  wsProjects['!cols'] = [
+    { wch: 7 },
+    { wch: 14 },
+    { wch: 12 },
+    { wch: 42 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 28 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 24 },
+    { wch: 18 },
+    { wch: 24 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 52 }
+  ];
+  XLSX.utils.book_append_sheet(wb, wsProjects, 'โครงการที่ตรงเงื่อนไข');
+
+  const subItemRows: Array<Record<string, string | number>> = [];
+  let itemIdx = 1;
+  results.forEach(({ project: p, matchedItems }) => {
+    matchedItems.forEach(item => {
+      subItemRows.push({
+        'ลำดับ': itemIdx++,
+        'รหัสโครงการ': p.projectCode,
+        'ปีงบประมาณ': p.fiscalYear,
+        'ชื่อโครงการ': p.name,
+        'ผู้รับจ้าง': p.contractorName || '-',
+        'ขั้นตอน / หมวด': item.stageLabel,
+        'รายการ / เลขที่หนังสือ': item.title,
+        'วันที่': item.dateLabel || '-',
+        'สถานะ / ผลการดำเนินการ': item.statusLabel || '-',
+        'จำนวนเงิน (บาท)': item.amount || 0,
+        'รายละเอียดเพิ่มเติม': item.details || '-'
+      });
+    });
+  });
+
+  if (subItemRows.length > 0) {
+    const wsItems = XLSX.utils.json_to_sheet(subItemRows);
+    wsItems['!cols'] = [
+      { wch: 7 },
+      { wch: 14 },
+      { wch: 12 },
+      { wch: 40 },
+      { wch: 28 },
+      { wch: 20 },
+      { wch: 28 },
+      { wch: 26 },
+      { wch: 22 },
+      { wch: 16 },
+      { wch: 40 }
+    ];
+    XLSX.utils.book_append_sheet(wb, wsItems, 'รายการย่อยที่กรอง');
+  }
+
+  const filterSummaryRows =
+    activeChips.length > 0
+      ? activeChips.map((chip, idx) => ({
+          'ลำดับ': idx + 1,
+          'เงื่อนไขตัวกรองที่ใช้': chip.label
+        }))
+      : [{ 'ลำดับ': 1, 'เงื่อนไขตัวกรองที่ใช้': 'แสดงข้อมูลทั้งหมด (ไม่ระบุเงื่อนไข)' }];
+  const wsFilter = XLSX.utils.json_to_sheet(filterSummaryRows);
+  wsFilter['!cols'] = [{ wch: 8 }, { wch: 64 }];
+  XLSX.utils.book_append_sheet(wb, wsFilter, 'เงื่อนไขการกรอง');
+
+  XLSX.writeFile(wb, filename);
+}

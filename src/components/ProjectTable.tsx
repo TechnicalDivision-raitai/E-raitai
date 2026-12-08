@@ -14,9 +14,18 @@ import {
   Paperclip,
   Coins,
   UserCheck,
-  ListOrdered
+  ListOrdered,
+  Filter,
+  ListChecks
 } from 'lucide-react';
 import { Project, ProjectFilter, UserProfile } from '../types/project';
+import { AdvancedFilterModal } from './AdvancedFilterModal';
+import { FilteredResultsModal } from './FilteredResultsModal';
+import {
+  AdvancedProjectFilterCriteria,
+  createEmptyAdvancedFilterCriteria,
+  evaluateAdvancedFilter
+} from '../utils/advancedProjectFilter';
 import {
   calculateProjectProgress,
   formatCurrency,
@@ -114,6 +123,16 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
   const [sortField, setSortField] = useState<SortField>('fiscalYear');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [isAdvancedFilterOpen, setIsAdvancedFilterOpen] = useState(false);
+  const [isFilteredResultsOpen, setIsFilteredResultsOpen] = useState(false);
+  const [advancedCriteria, setAdvancedCriteria] = useState<AdvancedProjectFilterCriteria>(() =>
+    createEmptyAdvancedFilterCriteria()
+  );
+
+  const advancedEval = useMemo(
+    () => evaluateAdvancedFilter(projects, advancedCriteria),
+    [projects, advancedCriteria]
+  );
 
   // Filter projects
   const filteredProjects = useMemo(() => {
@@ -274,6 +293,38 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
               <span className="px-1.5 py-0.2 rounded-full bg-teal-700 text-white text-[10px] font-bold">
                 {fillableCount}
               </span>
+            </button>
+          )}
+
+          {/* Advanced Conditional / Excel-like Filter Button */}
+          <button
+            type="button"
+            onClick={() => setIsAdvancedFilterOpen(true)}
+            className={`flex items-center gap-1.5 px-3 py-2 font-semibold text-xs rounded-xl border transition active:scale-95 shadow-xs cursor-pointer ${
+              advancedEval.activeCount > 0
+                ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
+                : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-200'
+            }`}
+            title="ตัวกรองแบบมีเงื่อนไขและช่วงเวลา (คล้าย Filter ใน Excel)"
+          >
+            <Filter className="w-4 h-4" />
+            <span>ตัวกรองขั้นสูง</span>
+            {advancedEval.activeCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-white text-emerald-800 text-[10px] font-bold">
+                {advancedEval.activeCount}
+              </span>
+            )}
+          </button>
+
+          {advancedEval.activeCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsFilteredResultsOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs rounded-xl border border-amber-300 transition active:scale-95 shadow-xs cursor-pointer"
+              title="เปิดหน้าต่างผลลัพธ์ตามเงื่อนไขที่กรองไว้"
+            >
+              <ListChecks className="w-4 h-4 text-amber-700" />
+              <span>ผลลัพธ์ที่กรอง ({advancedEval.results.length})</span>
             </button>
           )}
 
@@ -777,6 +828,42 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Advanced Excel-like Conditional Filter Modal */}
+      <AdvancedFilterModal
+        isOpen={isAdvancedFilterOpen}
+        onClose={() => setIsAdvancedFilterOpen(false)}
+        projects={projects}
+        criteria={advancedCriteria}
+        onChangeCriteria={setAdvancedCriteria}
+        onApplyAndShowResults={() => {
+          setIsAdvancedFilterOpen(false);
+          setIsFilteredResultsOpen(true);
+        }}
+      />
+
+      {/* Separate Filtered Results Modal */}
+      <FilteredResultsModal
+        isOpen={isFilteredResultsOpen}
+        onClose={() => {
+          setIsFilteredResultsOpen(false);
+          setAdvancedCriteria(createEmptyAdvancedFilterCriteria());
+        }}
+        results={advancedEval.results}
+        totalProjectsCount={projects.length}
+        activeChips={advancedEval.activeChips}
+        currentUser={currentUser}
+        onEditFilters={() => {
+          setIsFilteredResultsOpen(false);
+          setIsAdvancedFilterOpen(true);
+        }}
+        onResetFilters={() => {
+          setAdvancedCriteria(createEmptyAdvancedFilterCriteria());
+        }}
+        onSelectProject={onSelectProject}
+        onOpenAttachments={onOpenAttachments}
+        onEditProject={onEditProject}
+      />
     </div>
   );
 };
