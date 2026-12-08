@@ -43,7 +43,6 @@ import {
   isProjectCompletedOrDisbursed,
   DEFAULT_DELIVERY_DETAILS,
   getDeliveryContractStatus,
-  getFirstAttachmentTab,
   hasDeliveryRecordData,
   hasWorkNoticeRecordData
 } from '../utils/thaiDate';
@@ -65,11 +64,14 @@ interface ProjectDetailModalProps {
 const SectionAttachments: React.FC<{
   attachments?: AttachmentFile[];
   categories: AttachmentFile['category'][];
+  filterFn?: (att: AttachmentFile) => boolean;
   title?: string;
   canDelete?: boolean;
   onDeleteAttachment?: (att: AttachmentFile) => void;
-}> = ({ attachments, categories, title, canDelete, onDeleteAttachment }) => {
-  const filtered = (attachments || []).filter(a => categories.includes(a.category));
+}> = ({ attachments, categories, filterFn, title, canDelete, onDeleteAttachment }) => {
+  const filtered = (attachments || []).filter(a =>
+    filterFn ? filterFn(a) : categories.includes(a.category)
+  );
   if (!filtered.length) return null;
 
   return (
@@ -133,12 +135,14 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   initialTab = 1
 }) => {
   const [activeTab, setActiveTab] = useState<number>(initialTab);
+  const [showAllAttachmentsModal, setShowAllAttachmentsModal] = useState<boolean>(false);
 
   React.useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab || 1);
+      setShowAllAttachmentsModal(false);
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, project?.id]);
 
   if (!isOpen || !project) return null;
 
@@ -291,9 +295,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
           <div className="flex items-center gap-2">
             {project.attachments && project.attachments.length > 0 && (
               <button
-                onClick={() => setActiveTab(getFirstAttachmentTab(project))}
-                className="p-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 text-xs font-semibold shadow-xs"
-                title="คลิกเพื่อไปยังแท็บที่มีไฟล์แนบใน Google Drive"
+                type="button"
+                onClick={() => setShowAllAttachmentsModal(true)}
+                className="p-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 text-xs font-semibold shadow-xs cursor-pointer"
+                title="คลิกเพื่อแสดงไฟล์แนบทั้งหมดในหน้าเดียว"
               >
                 <Paperclip className="w-4 h-4 text-emerald-200" />
                 <span className="hidden sm:inline">ไฟล์แนบ Drive ({project.attachments.length})</span>
@@ -892,6 +897,11 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <SectionAttachments
                 attachments={project.attachments}
                 categories={['notice', 'delivery']}
+                filterFn={a =>
+                  a.category === 'notice' ||
+                  (a.category === 'delivery' &&
+                    (!/ตรวจรับ|ฎีกา|เบิกจ่าย/i.test(a.name || '') || /ส่งมอบ|แจ้งเข้า/i.test(a.name || '')))
+                }
                 title="เอกสารแนบการดำเนินงานและส่งมอบงาน"
                 canDelete={canDeleteAttachments}
                 onDeleteAttachment={handleDeleteAttachment}
@@ -946,6 +956,10 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <SectionAttachments
                 attachments={project.attachments}
                 categories={['inspection']}
+                filterFn={a =>
+                  a.category === 'inspection' ||
+                  (a.category === 'delivery' && /ตรวจรับ/i.test(a.name || ''))
+                }
                 title="เอกสารแนบการตรวจรับงานจ้าง"
                 canDelete={canDeleteAttachments}
                 onDeleteAttachment={handleDeleteAttachment}
@@ -1083,6 +1097,11 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <SectionAttachments
                 attachments={project.attachments}
                 categories={['disbursement', 'remuneration']}
+                filterFn={a =>
+                  a.category === 'disbursement' ||
+                  a.category === 'remuneration' ||
+                  (a.category === 'delivery' && /ฎีกา|เบิกจ่าย/i.test(a.name || ''))
+                }
                 title="เอกสารแนบฎีกาและการเบิกจ่าย"
                 canDelete={canDeleteAttachments}
                 onDeleteAttachment={handleDeleteAttachment}
@@ -1298,6 +1317,213 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
           )}
 
         </div>
+
+        {/* Popup Modal: แสดงไฟล์แนบทั้งหมดของโครงการในหน้าเดียว */}
+        {showAllAttachmentsModal && (
+          <div
+            className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 no-print"
+            onClick={() => setShowAllAttachmentsModal(false)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Popup Header */}
+              <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-800 text-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 bg-emerald-700/70 rounded-xl shrink-0">
+                    <Paperclip className="w-4 h-4 text-emerald-200" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm sm:text-base font-bold font-heading truncate">
+                      ไฟล์แนบทั้งหมด ({project.attachments?.length || 0} ไฟล์)
+                    </h4>
+                    <p className="text-[11px] text-emerald-100/90 truncate">
+                      {project.projectCode} • {project.name}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllAttachmentsModal(false)}
+                  className="p-1.5 rounded-lg text-emerald-100 hover:text-white hover:bg-emerald-700/60 transition shrink-0 cursor-pointer"
+                  title="ปิดหน้าต่าง"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Popup Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                {(() => {
+                  const CATEGORY_ORDER: AttachmentFile['category'][] = [
+                    'approval_request',
+                    'tor',
+                    'order',
+                    'contract',
+                    'notice',
+                    'delivery',
+                    'inspection',
+                    'disbursement',
+                    'remuneration',
+                    'project_record',
+                    'other'
+                  ];
+                  const CATEGORY_LABELS: Record<AttachmentFile['category'], string> = {
+                    approval_request: '1. ขออนุมัติโครงการ',
+                    tor: '2. TOR / ราคากลาง',
+                    order: '3. คำสั่งควบคุมงาน/ตรวจรับ',
+                    contract: '4. สัญญาจ้างและแบบแปลน',
+                    notice: '5. หนังสือแจ้งเข้าทำงาน',
+                    delivery: '5. หนังสือส่งมอบงาน',
+                    inspection: '6. รายงานผลตรวจรับงาน',
+                    disbursement: '7. ฎีกาเบิกจ่ายเงิน',
+                    remuneration: '7. เบิกค่าตอบแทนกรรมการ',
+                    project_record: '8. บันทึกข้อมูลโครงการ',
+                    other: 'เอกสารทั่วไป'
+                  };
+                  const resolveCategory = (att: AttachmentFile): AttachmentFile['category'] => {
+                    if (att.category === 'delivery') {
+                      if (/ตรวจรับ/i.test(att.name || '')) return 'inspection';
+                      if (/ฎีกา|เบิกจ่าย/i.test(att.name || '')) return 'disbursement';
+                    }
+                    return att.category;
+                  };
+
+                  const sortedAttachments = [...(project.attachments || [])].sort((a, b) => {
+                    const idxA = CATEGORY_ORDER.indexOf(resolveCategory(a));
+                    const idxB = CATEGORY_ORDER.indexOf(resolveCategory(b));
+                    return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+                  });
+
+                  const archiveFiles = project.projectRecord?.files || [];
+
+                  return (
+                    <>
+                      {sortedAttachments.length > 0 ? (
+                        <div className="space-y-2">
+                          {sortedAttachments.map((att, idx) => {
+                            const effectiveCat = resolveCategory(att);
+                            const catLabel = CATEGORY_LABELS[effectiveCat] || 'เอกสารแนบ';
+                            return (
+                              <div
+                                key={att.id}
+                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-slate-50 hover:bg-emerald-50/50 rounded-xl border border-slate-200 transition"
+                              >
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                                      {idx + 1}.
+                                    </span>
+                                    <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold">
+                                      {catLabel}
+                                    </span>
+                                    <span className="text-[11px] text-slate-500">
+                                      {att.size > 0
+                                        ? `${(att.size / 1024).toFixed(1)} KB`
+                                        : 'ลิงก์ Google Drive'}
+                                      {att.uploadDate ? ` • ${formatThaiDate(att.uploadDate)}` : ''}
+                                    </span>
+                                  </div>
+                                  <div
+                                    className="text-sm font-semibold text-slate-800 break-words"
+                                    title={att.name}
+                                  >
+                                    {att.name}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {att.url ? (
+                                    <a
+                                      href={att.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs"
+                                      title="คลิกเพื่อเปิดดูไฟล์ใน Google Drive"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                      <span>เปิดไฟล์</span>
+                                    </a>
+                                  ) : (
+                                    <span className="text-xs text-slate-400 px-2">ไม่มีลิงก์</span>
+                                  )}
+                                  {canDeleteAttachments && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteAttachment(att)}
+                                      className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                                      title="ลบไฟล์ / สั่งย้ายไปถังขยะ Google Drive"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>ลบ</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                          ยังไม่มีไฟล์แนบเอกสารในโครงการนี้
+                        </div>
+                      )}
+
+                      {archiveFiles.length > 0 && (
+                        <div className="pt-3 border-t border-slate-200 space-y-2">
+                          <div className="text-xs font-bold text-sky-900 flex items-center gap-1.5">
+                            <ImageIcon className="w-4 h-4 text-sky-600" />
+                            <span>รูปภาพ / ไฟล์บันทึกข้อมูลโครงการ ({archiveFiles.length} รายการ)</span>
+                          </div>
+                          <div className="space-y-2">
+                            {archiveFiles.map((file, idx) => (
+                              <div
+                                key={file.id}
+                                className="flex items-center justify-between gap-2.5 p-2.5 bg-sky-50/60 rounded-xl border border-sky-200 text-xs"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-slate-800 truncate">
+                                    {idx + 1}. {file.caption || file.name}
+                                  </div>
+                                  {file.caption && (
+                                    <div className="text-[11px] text-slate-500 truncate">{file.name}</div>
+                                  )}
+                                </div>
+                                {file.url && (
+                                  <a
+                                    href={file.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <span>เปิดไฟล์</span>
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+
+              {/* Popup Footer */}
+              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAllAttachmentsModal(false)}
+                  className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition cursor-pointer"
+                >
+                  ปิดหน้าต่าง
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
