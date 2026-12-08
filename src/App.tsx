@@ -11,6 +11,7 @@ import { Dashboard } from './components/Dashboard';
 import { ProjectTable } from './components/ProjectTable';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectDetailModal } from './components/ProjectDetailModal';
+import { AllAttachmentsModal } from './components/AllAttachmentsModal';
 import { ProjectTimelineView } from './components/ProjectTimelineView';
 import { ReportsView } from './components/ReportsView';
 import { ExcelImportModal } from './components/ExcelImportModal';
@@ -170,6 +171,7 @@ export default function App() {
     }
     return null;
   });
+  const [selectedProjectForAttachments, setSelectedProjectForAttachments] = useState<Project | null>(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState<boolean>(false);
   const [projectToEdit, setProjectToEdit] = useState<Project | null>(null);
   const [isRenumberModalOpen, setIsRenumberModalOpen] = useState<boolean>(false);
@@ -698,6 +700,9 @@ export default function App() {
         if (selectedProjectForDetail?.id === project.id) {
           setSelectedProjectForDetail(null);
         }
+        if (selectedProjectForAttachments?.id === project.id) {
+          setSelectedProjectForAttachments(null);
+        }
       }
     });
   };
@@ -1192,6 +1197,7 @@ export default function App() {
                 setSelectedProjectForDetail(p);
                 setSelectedDetailTab(tab || 1);
               }}
+              onOpenAttachments={p => setSelectedProjectForAttachments(p)}
               onEditProject={p => {
                 setProjectToEdit(p);
                 setIsProjectModalOpen(true);
@@ -1220,6 +1226,7 @@ export default function App() {
                 setSelectedProjectForDetail(p);
                 setSelectedDetailTab(tab || 1);
               }}
+              onOpenAttachments={p => setSelectedProjectForAttachments(p)}
               onEditProject={p => {
                 setProjectToEdit(p);
                 setIsProjectModalOpen(true);
@@ -1354,6 +1361,18 @@ export default function App() {
           setSelectedProjectForDetail(updated);
         }}
         currentUser={currentUser}
+      />
+
+      {/* Unified All-Attachments Modal (opened directly from table paperclip button) */}
+      <AllAttachmentsModal
+        project={selectedProjectForAttachments}
+        isOpen={Boolean(selectedProjectForAttachments)}
+        onClose={() => setSelectedProjectForAttachments(null)}
+        canDelete={currentUser.role === 'admin'}
+        onUpdateProject={updated => {
+          handleUpdateSingleProject(updated);
+          setSelectedProjectForAttachments(updated);
+        }}
       />
 
       {/* Project Code Re-number Preview Modal (Option 3) */}

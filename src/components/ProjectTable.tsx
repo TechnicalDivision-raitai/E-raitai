@@ -35,6 +35,7 @@ interface ProjectTableProps {
   availableYears: number[];
   currentUser: UserProfile;
   onSelectProject: (p: Project, initialTab?: number) => void;
+  onOpenAttachments?: (p: Project) => void;
   onEditProject: (p: Project) => void;
   onDeleteProject: (p: Project) => void;
   onOpenNewProjectModal: () => void;
@@ -101,6 +102,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
   availableYears,
   currentUser,
   onSelectProject,
+  onOpenAttachments,
   onEditProject,
   onDeleteProject,
   onOpenNewProjectModal,
@@ -735,9 +737,13 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                           {/* Drive Attachments (Staff and Admin can open) */}
                           {p.attachments && p.attachments.length > 0 && (
                             <button
-                              onClick={() => onSelectProject(p, getFirstAttachmentTab(p))}
+                              onClick={() =>
+                                onOpenAttachments
+                                  ? onOpenAttachments(p)
+                                  : onSelectProject(p, getFirstAttachmentTab(p))
+                              }
                               className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg transition relative"
-                              title={`เปิดดูไฟล์แนบใน Google Drive (${p.attachments.length} ไฟล์)`}
+                              title={`เปิดดูไฟล์แนบทั้งหมดใน Google Drive (${p.attachments.length} ไฟล์)`}
                             >
                               <Paperclip className="w-4 h-4" />
                               <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-emerald-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">
