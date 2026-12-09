@@ -526,102 +526,94 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-teal-900 via-emerald-800 to-teal-800 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden">
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <h2 className="text-xl sm:text-2xl font-bold font-heading flex items-center gap-2.5">
-              <MapPin className="w-6 h-6 text-emerald-300 shrink-0" />
-              <span>ข้อมูลโครงการ & แผนที่สายทาง (Leaflet)</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-emerald-100/90 max-w-3xl">
-              แสดงสายทางโครงการบนภาพถ่ายดาวเทียมและแผนที่ถนนฟรี พร้อมปักหมุด/วาดแนวถนน กดดูข้อมูล-ภาพถ่าย และเปิดนำทาง Google Maps ได้ทันที
-            </p>
-          </div>
+    <div className="space-y-3">
+      {/* Compact Header & Filter Card */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="bg-gradient-to-r from-teal-900 via-emerald-800 to-teal-800 px-4 py-2.5 text-white flex flex-wrap items-center justify-between gap-2.5">
+          <h2 className="text-base sm:text-lg font-bold font-heading flex items-center gap-2">
+            <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-300 shrink-0" />
+            <span>แผนที่สายทาง</span>
+          </h2>
 
-          <div className="inline-flex items-center p-1 bg-black/25 backdrop-blur-xs rounded-2xl border border-white/15 shrink-0 self-start lg:self-center">
+          <div className="inline-flex items-center p-0.5 bg-black/25 backdrop-blur-xs rounded-xl border border-white/15 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('map')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 viewMode === 'map'
                   ? 'bg-white text-emerald-900 shadow-sm'
                   : 'text-emerald-100 hover:text-white hover:bg-white/10'
               }`}
             >
-              <MapIcon className="w-4 h-4" />
+              <MapIcon className="w-3.5 h-3.5" />
               <span>มุมมองแผนที่</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
                 viewMode === 'list'
                   ? 'bg-white text-emerald-900 shadow-sm'
                   : 'text-emerald-100 hover:text-white hover:bg-white/10'
               }`}
             >
-              <List className="w-4 h-4" />
+              <List className="w-3.5 h-3.5" />
               <span>มุมมองรายการ ({filteredProjects.length})</span>
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Filter Bar */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="ค้นหาชื่อโครงการ, รหัสโครงการ, สถานที่ดำเนินการ..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-xs font-semibold text-slate-600">ปีงบประมาณ:</span>
+        {/* Filter Bar */}
+        <div className="px-3 py-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 bg-white">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="ค้นหาชื่อโครงการ, รหัสโครงการ, สถานที่ดำเนินการ..."
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+            />
           </div>
-          <select
-            value={selectedYear}
-            onChange={e => onSelectYear(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-            className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800"
-          >
-            <option value="all">ทุกปีงบประมาณ</option>
-            {availableYears.map(yr => (
-              <option key={yr} value={yr}>
-                ปีงบประมาณ พ.ศ. {yr}
-              </option>
-            ))}
-          </select>
 
-          <select
-            value={selectedCategory}
-            onChange={e => setSelectedCategory(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800"
-          >
-            <option value="all">ทุกหมวดงบประมาณ</option>
-            {categories.map(cat => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-slate-400 hidden sm:block shrink-0" />
+            <select
+              value={selectedYear}
+              onChange={e => onSelectYear(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+            >
+              <option value="all">ทุกปีงบประมาณ</option>
+              {availableYears.map(yr => (
+                <option key={yr} value={yr}>
+                  ปีงบประมาณ พ.ศ. {yr}
+                </option>
+              ))}
+            </select>
 
-          <select
-            value={recordFilter}
-            onChange={e => setRecordFilter(e.target.value as 'all' | 'recorded' | 'unrecorded')}
-            className="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800"
-          >
-            <option value="all">แสดงทุกโครงการ ({projects.length})</option>
-            <option value="recorded">บันทึกพิกัด/รูปภาพแล้ว</option>
-            <option value="unrecorded">ยังไม่ได้บันทึกข้อมูล</option>
-          </select>
+            <select
+              value={selectedCategory}
+              onChange={e => setSelectedCategory(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+            >
+              <option value="all">ทุกหมวดงบประมาณ</option>
+              {categories.map(cat => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={recordFilter}
+              onChange={e => setRecordFilter(e.target.value as 'all' | 'recorded' | 'unrecorded')}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+            >
+              <option value="all">แสดงทุกโครงการ ({projects.length})</option>
+              <option value="recorded">บันทึกพิกัด/รูปภาพแล้ว</option>
+              <option value="unrecorded">ยังไม่ได้บันทึกข้อมูล</option>
+            </select>
+          </div>
         </div>
       </div>
 

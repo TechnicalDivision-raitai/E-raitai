@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   LayoutDashboard,
   PieChart,
@@ -14,6 +14,7 @@ import {
   ArrowRightLeft,
   Power,
   ChevronRight,
+  ChevronDown,
   X,
   CalendarClock,
   Layers,
@@ -54,11 +55,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingSarabanCount = 0,
   openRepairCount = 0
 }) => {
+  const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
   const isAdmin = currentUser.role === 'admin';
   const overdueCount = projects.filter(p => p.status === 'overdue' && !isProjectCompletedOrDisbursed(p)).length;
 
   // นับเฉพาะโครงการที่มีข้อมูลตั้งแต่แท็บ 2 (TOR/ราคากลาง) ขึ้นไป และยังไม่ปิดสถานะเสร็จสิ้น/เบิกจ่ายแล้ว หรือยกเลิก
   const myInboxCount = projects.filter(p => isProjectInMyInbox(p, currentUser)).length;
+
+  const budgetCategories = Array.from(new Set(projects.map(p => p.budgetCategory).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b, 'th'));
 
   return (
     <>
@@ -189,50 +194,77 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ทะเบียนแยกตามหมวดงบ
           </div>
 
-          {/* รวมทะเบียนโครงการทั้งหมด */}
-          <button
-            onClick={() => {
-              onSelectCategoryFilter?.('all');
-              setCurrentTab('projects');
-              setIsMobileOpen(false);
-            }}
-            className={`w-full flex items-center space-x-3 px-3 py-2 rounded-xl transition ${
-              currentTab === 'projects' && (selectedCategory === 'all' || !selectedCategory)
-                ? 'bg-gradient-to-r from-emerald-500/95 to-teal-500/90 text-white font-bold border border-emerald-200/70 shadow-md ring-2 ring-emerald-300/25'
-                : 'text-emerald-100/85 hover:bg-white/10 hover:text-white border border-transparent font-medium text-xs'
-            }`}
-          >
-            <FolderTree className="w-4 h-4 text-emerald-200 shrink-0" />
-            <span className="flex-1 text-left">รวมทะเบียนทั้งหมด</span>
-          </button>
+          {/* รวมทะเบียนโครงการทั้งหมด + ปุ่มหุบ/ขยายหมวดงบ */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectCategoryFilter?.('all');
+                setCurrentTab('projects');
+                setIsMobileOpen(false);
+              }}
+              className={`flex-1 min-w-0 flex items-center space-x-3 px-3 py-2 rounded-xl transition cursor-pointer ${
+                currentTab === 'projects' && (selectedCategory === 'all' || !selectedCategory)
+                  ? 'bg-gradient-to-r from-emerald-500/95 to-teal-500/90 text-white font-bold border border-emerald-200/70 shadow-md ring-2 ring-emerald-300/25'
+                  : 'text-emerald-100/85 hover:bg-white/10 hover:text-white border border-transparent font-medium text-xs'
+              }`}
+            >
+              <FolderTree className="w-4 h-4 text-emerald-200 shrink-0" />
+              <span className="flex-1 text-left truncate">รวมทะเบียนทั้งหมด</span>
+            </button>
 
-          {/* Dynamic Categories: Only show categories that have recorded projects */}
-          {Array.from(new Set(projects.map(p => p.budgetCategory).filter(Boolean)))
-            .sort((a, b) => a.localeCompare(b, 'th'))
-            .map(cat => {
-              const isSelected = currentTab === 'projects' && selectedCategory === cat;
-
-              return (
-                <button
-                  key={cat}
-                  onClick={() => {
-                    onSelectCategoryFilter?.(cat);
-                    setCurrentTab('projects');
-                    setIsMobileOpen(false);
-                  }}
-                  className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs transition ${
-                    isSelected
-                      ? 'bg-white/15 text-white font-bold border border-emerald-300/75 shadow-sm ring-2 ring-emerald-300/25'
-                      : 'text-emerald-100/80 hover:bg-white/10 hover:text-white border border-transparent font-medium'
+            {budgetCategories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsCategoriesExpanded(prev => !prev)}
+                title={isCategoriesExpanded ? 'หุบหมวดงบแยก' : 'ขยายดูหมวดงบแยก'}
+                aria-label={isCategoriesExpanded ? 'หุบหมวดงบแยก' : 'ขยายดูหมวดงบแยก'}
+                aria-expanded={isCategoriesExpanded}
+                className={`p-2 rounded-xl border transition cursor-pointer shrink-0 ${
+                  isCategoriesExpanded
+                    ? 'bg-white/15 text-white border-emerald-300/50'
+                    : 'text-emerald-200/85 hover:bg-white/10 hover:text-white border-transparent'
+                }`}
+              >
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    isCategoriesExpanded ? 'rotate-180' : ''
                   }`}
-                >
-                  <Layers className={`w-4 h-4 shrink-0 ${isSelected ? 'text-emerald-200' : 'text-emerald-300/70'}`} />
-                  <span className="flex-1 text-left truncate" title={cat}>
-                    {cat}
-                  </span>
-                </button>
-              );
-            })}
+                />
+              </button>
+            )}
+          </div>
+
+          {/* Dynamic Categories: Collapsed by default; shown when expanded */}
+          {isCategoriesExpanded && (
+            <div className="space-y-1 pl-2">
+              {budgetCategories.map(cat => {
+                const isSelected = currentTab === 'projects' && selectedCategory === cat;
+
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      onSelectCategoryFilter?.(cat);
+                      setCurrentTab('projects');
+                      setIsMobileOpen(false);
+                    }}
+                    className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-white/15 text-white font-bold border border-emerald-300/75 shadow-sm ring-2 ring-emerald-300/25'
+                        : 'text-emerald-100/80 hover:bg-white/10 hover:text-white border border-transparent font-medium'
+                    }`}
+                  >
+                    <Layers className={`w-4 h-4 shrink-0 ${isSelected ? 'text-emerald-200' : 'text-emerald-300/70'}`} />
+                    <span className="flex-1 text-left truncate" title={cat}>
+                      {cat}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Section: รายงานและติดตาม */}
           <div className="pt-3 pb-1 px-3 text-[11px] font-semibold text-emerald-300/70 uppercase tracking-wider">
@@ -252,7 +284,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }`}
           >
             <MapPin className="w-4 h-4 text-teal-200 shrink-0" />
-            <span className="flex-1 text-left">ข้อมูลโครงการ</span>
+            <span className="flex-1 text-left">แผนที่สายทาง</span>
           </button>
 
           {/* คำร้อง/งานซ่อมแซม (รับเรื่องร้องทุกข์ถนนและติดตามการแก้ไข) */}
@@ -353,21 +385,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           )}
 
-          {/* คู่มือ & สรุปผลงาน */}
-          <button
-            onClick={() => {
-              setCurrentTab('manual');
-              setIsMobileOpen(false);
-            }}
-            className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl font-medium transition ${
-              currentTab === 'manual'
-                ? 'bg-gradient-to-r from-emerald-500/95 to-teal-500/90 text-white shadow-md shadow-emerald-950/30 ring-1 ring-white/20'
-                : 'text-emerald-100/85 hover:bg-white/10 hover:text-white'
-            }`}
-          >
-            <HelpCircle className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>คู่มือ & สรุปผลงาน</span>
-          </button>
+          {/* คู่มือ & สรุปผลงาน (เฉพาะ Admin) */}
+          {isAdmin && (
+            <button
+              onClick={() => {
+                setCurrentTab('manual');
+                setIsMobileOpen(false);
+              }}
+              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl font-medium transition ${
+                currentTab === 'manual'
+                  ? 'bg-gradient-to-r from-emerald-500/95 to-teal-500/90 text-white shadow-md shadow-emerald-950/30 ring-1 ring-white/20'
+                  : 'text-emerald-100/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <HelpCircle className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>คู่มือ & สรุปผลงาน</span>
+            </button>
+          )}
         </nav>
 
         {/* Sidebar Footer Controls */}

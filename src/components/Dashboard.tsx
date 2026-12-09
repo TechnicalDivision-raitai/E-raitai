@@ -748,14 +748,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs mb-1">
-                        <span className="font-semibold text-slate-800 truncate min-w-0">
-                          {item.name}
+                        <span className="flex items-center gap-1 min-w-0">
+                          <span className="font-semibold text-slate-800 truncate">
+                            {item.name}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap shrink-0">
+                            ({item.count} โครงการ)
+                          </span>
                         </span>
                         <span className="font-bold text-slate-900 tabular-nums whitespace-nowrap shrink-0">
                           {formatCurrency(item.budget)} บ.
-                          <span className="text-[10px] font-medium text-slate-500 ml-1">
-                            ({item.count})
-                          </span>
                         </span>
                       </div>
                       <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">

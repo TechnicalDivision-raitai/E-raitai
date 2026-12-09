@@ -196,11 +196,6 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
               <Inbox className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>กล่องงานของฉัน (My Inbox)</span>
             </h2>
-            <p className="text-xs text-gray-500 mt-1">
-              {activeSubTab === 'inbox'
-                ? 'แสดงโครงการเมื่อเริ่มบันทึกหนังสือขออนุมัติโครงการ (แท็บ 1) หรือขั้นตอนถัดไป และนำออกอัตโนมัติเมื่อเบิกจ่ายแล้ว/เสร็จสิ้น หรือยกเลิก'
-                : 'รายการเอกสารที่ส่งซิงค์มาจากระบบสารบรรณ รอตรวจสอบและกดยืนยันรับเข้าสู่ทะเบียนโครงการ'}
-            </p>
           </div>
 
           {/* Segmented Tab Switcher */}

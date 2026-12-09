@@ -399,16 +399,16 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   }, [mappedProjects.length, mappedRepairs.length, showRepairs]);
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
       {/* Map Toolbar */}
-      <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {/* Layer Switcher */}
-          <div className="inline-flex flex-wrap items-center p-1 bg-slate-200/80 rounded-xl gap-0.5">
+          <div className="inline-flex flex-wrap items-center p-0.5 bg-slate-200/80 rounded-lg gap-0.5">
             <button
               type="button"
               onClick={() => setBaseLayer('street')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
                 baseLayer === 'street'
                   ? 'bg-white text-emerald-800 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -421,7 +421,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             <button
               type="button"
               onClick={() => setBaseLayer('satellite')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
                 baseLayer === 'satellite'
                   ? 'bg-white text-emerald-800 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -434,7 +434,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             <button
               type="button"
               onClick={() => setBaseLayer('google_hybrid')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
                 baseLayer === 'google_hybrid'
                   ? 'bg-white text-indigo-800 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -449,7 +449,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           <button
             type="button"
             onClick={() => setShowSignboards(prev => !prev)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-1 ${
               showSignboards
                 ? 'bg-purple-50 text-purple-800 border-purple-300'
                 : 'bg-white text-slate-500 border-slate-300'
@@ -463,7 +463,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             <button
               type="button"
               onClick={() => setShowRepairs(prev => !prev)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-1 ${
                 showRepairs
                   ? 'bg-amber-50 text-amber-800 border-amber-300'
                   : 'bg-white text-slate-500 border-slate-300'
@@ -482,7 +482,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           <button
             type="button"
             onClick={fitMapToAll}
-            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold inline-flex items-center gap-1 transition cursor-pointer"
           >
             <Maximize2 className="w-3.5 h-3.5" />
             <span>ซูมดูทั้งหมด</span>

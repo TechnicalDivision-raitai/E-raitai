@@ -102,7 +102,7 @@ export default function App() {
       const saved = sessionStorage.getItem(SESSION_TAB_KEY);
       if (saved && ALLOWED_TABS.has(saved)) {
         const savedUser = getStoredUser();
-        if (saved === 'myInbox' && savedUser?.role !== 'admin') {
+        if ((saved === 'myInbox' || saved === 'manual') && savedUser?.role !== 'admin') {
           return 'dashboard';
         }
         return saved;
@@ -578,7 +578,7 @@ export default function App() {
   const handleLoginSuccess = (user: UserProfile) => {
     setCurrentUser(user);
     saveStoredUser(user);
-    if (user.role !== 'admin' && currentTab === 'myInbox') {
+    if (user.role !== 'admin' && (currentTab === 'myInbox' || currentTab === 'manual')) {
       setCurrentTab('dashboard');
     }
     setIsLoginModalOpen(false);
@@ -1022,7 +1022,7 @@ export default function App() {
     overdue: 'งานเกินกำหนดสัญญา',
     timeline: 'ติดตามสถานะโครงการ',
     reports: 'รายงาน & สถิติโครงการ',
-    project_records: 'ข้อมูลโครงการ',
+    project_records: 'แผนที่สายทาง',
     repair_requests: 'คำร้อง/งานซ่อมแซม',
     excel_import: 'นำเข้าข้อมูล Excel',
     manual: 'คู่มือ & สรุปผลงาน'
@@ -1322,8 +1322,8 @@ export default function App() {
           )}
 
 
-          {/* 10. Manual & Verification Checklist */}
-          {currentTab === 'manual' && (
+          {/* 10. Manual & Verification Checklist (Admin only) */}
+          {currentTab === 'manual' && currentUser.role === 'admin' && (
             <UserManualModal
               onClearAllData={handleClearAllData}
               onRestoreSampleData={handleResetData}
