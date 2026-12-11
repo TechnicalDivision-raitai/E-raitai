@@ -237,6 +237,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRoad, setEditingRoad] = useState<LocalRoadRecord | null>(null);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const [isBatchRouting, setIsBatchRouting] = useState(false);
   const [isOverlapModalOpen, setIsOverlapModalOpen] = useState(false);
 
@@ -244,6 +245,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
     if (!reopenRoadId) return;
     const targetRoad = roads.find(r => r.id === reopenRoadId);
     if (targetRoad) {
+      setSelectedRowId(targetRoad.id);
       setEditingRoad(targetRoad);
       setModalOpen(true);
     }
@@ -1513,8 +1515,23 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
                         )}&destination=${encodeURIComponent(`${road.endLat},${road.endLng}`)}`
                       : '';
 
+                  const isSelected = selectedRowId === road.id;
+
                   return (
-                    <tr key={road.id} className="group hover:bg-blue-50/40 transition">
+                    <tr
+                      key={road.id}
+                      onClick={e => {
+                        const clickedInteractive = Boolean((e.target as HTMLElement).closest('button, a'));
+                        setSelectedRowId(prev =>
+                          clickedInteractive ? road.id : prev === road.id ? null : road.id
+                        );
+                      }}
+                      className={`group cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-sky-50/80 [&>td]:shadow-[inset_0_1px_0_0_rgba(59,130,246,0.6),inset_0_-1px_0_0_rgba(59,130,246,0.6)] [&>td:first-child]:shadow-[inset_2px_1px_0_0_rgba(37,99,235,0.8),inset_0_-1px_0_0_rgba(59,130,246,0.6)]'
+                          : 'hover:bg-blue-50/40'
+                      }`}
+                    >
                       {!hiddenColSet.has('sequence') && (
                         <td className="py-2.5 px-3 align-top overflow-hidden">
                           <div className="font-bold text-slate-900 tabular-nums whitespace-nowrap">
@@ -1665,10 +1682,18 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
 
                       {!hiddenColSet.has('actions') && (
                         <td
-                          className={`py-2.5 px-3 align-top text-right sticky right-0 z-10 bg-white group-hover:bg-sky-50 transition-colors ${
-                            scrollMetrics.canScrollRight
-                              ? 'shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.12)] border-l border-slate-100'
-                              : ''
+                          className={`py-2.5 px-3 align-top text-right sticky right-0 z-10 transition-colors ${
+                            isSelected
+                              ? `bg-sky-50 ${
+                                  scrollMetrics.canScrollRight
+                                    ? 'border-l border-blue-200/80 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.12),inset_-2px_1px_0_0_rgba(37,99,235,0.8),inset_0_-1px_0_0_rgba(59,130,246,0.6)]'
+                                    : 'shadow-[inset_-2px_1px_0_0_rgba(37,99,235,0.8),inset_0_-1px_0_0_rgba(59,130,246,0.6)]'
+                                }`
+                              : `bg-white group-hover:bg-sky-50 ${
+                                  scrollMetrics.canScrollRight
+                                    ? 'shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.12)] border-l border-slate-100'
+                                    : ''
+                                }`
                           }`}
                         >
                           <div className="inline-flex items-center gap-1">
