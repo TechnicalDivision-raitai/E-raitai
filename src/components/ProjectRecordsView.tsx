@@ -1,4 +1,4 @@
-import React, { useState, useMemo, lazy, Suspense } from 'react';
+import React, { useEffect, useState, useMemo, lazy, Suspense } from 'react';
 import Swal from 'sweetalert2';
 import {
   MapPin,
@@ -29,6 +29,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import {
+  FocusedMapTarget,
   LocalRoadRecord,
   Project,
   ProjectArchiveRecord,
@@ -68,6 +69,8 @@ interface ProjectRecordsViewProps {
   localRoads?: LocalRoadRecord[];
   focusedLocalRoadId?: string | null;
   onClearFocusedLocalRoad?: () => void;
+  focusedMapTarget?: FocusedMapTarget | null;
+  onClearFocusedMapTarget?: () => void;
   compareLocalRoadPair?: [string, string] | null;
   onClearCompareLocalRoadPair?: () => void;
   availableYears: number[];
@@ -226,6 +229,8 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   localRoads = [],
   focusedLocalRoadId = null,
   onClearFocusedLocalRoad,
+  focusedMapTarget = null,
+  onClearFocusedMapTarget,
   compareLocalRoadPair = null,
   onClearCompareLocalRoadPair,
   availableYears,
@@ -247,6 +252,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   const [pickerModalOpen, setPickerModalOpen] = useState<boolean>(false);
   const [pickerInitialMode, setPickerInitialMode] = useState<PickerToolMode>('startPoint');
   const [isSnappingRoute, setIsSnappingRoute] = useState<boolean>(false);
+  const [localMapFocusTarget, setLocalMapFocusTarget] = useState<FocusedMapTarget | null>(null);
 
   const toggleExpand = (projectId: string) => {
     setExpandedIds(prev => ({ ...prev, [projectId]: !prev[projectId] }));
@@ -277,6 +283,18 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   const [advancedCriteria, setAdvancedCriteria] = useState<AdvancedProjectFilterCriteria>(() =>
     createEmptyAdvancedFilterCriteria()
   );
+
+  useEffect(() => {
+    if (focusedMapTarget || focusedLocalRoadId || compareLocalRoadPair) {
+      setViewMode('map');
+    }
+    if (focusedMapTarget?.kind === 'project') {
+      setSelectedCategory('all');
+      setRecordFilter('all');
+      setSearchQuery('');
+      setAdvancedCriteria(createEmptyAdvancedFilterCriteria());
+    }
+  }, [focusedMapTarget, focusedLocalRoadId, compareLocalRoadPair]);
 
   const advancedEval = useMemo(
     () => evaluateAdvancedFilter(projects, advancedCriteria),
@@ -739,6 +757,11 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
             localRoads={localRoads}
             focusedLocalRoadId={focusedLocalRoadId}
             onClearFocusedLocalRoad={onClearFocusedLocalRoad}
+            focusedMapTarget={focusedMapTarget || localMapFocusTarget}
+            onClearFocusedMapTarget={() => {
+              onClearFocusedMapTarget?.();
+              setLocalMapFocusTarget(null);
+            }}
             compareLocalRoadPair={compareLocalRoadPair}
             onClearCompareLocalRoadPair={onClearCompareLocalRoadPair}
             isAdmin={isAdmin}
@@ -764,7 +787,6 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
         <div className="space-y-4">
           {filteredProjects.map(project => {
             const rec = project.projectRecord;
-            const routeUrl = getGoogleMapsRouteUrl(rec?.startPoint, rec?.endPoint);
             const signUrl = getGoogleMapsPointUrl(rec?.signboardPoint);
             const archiveFiles = rec?.files || [];
             const hasData = hasAnyArchiveData(project);
@@ -868,11 +890,11 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                       const isSingleSpotCard =
                         (hasStart && !hasEnd && !(rec?.routePath && rec.routePath.length >= 2)) ||
                         (!hasStart && hasEnd && !(rec?.routePath && rec.routePath.length >= 2));
-                      const singleCoordUrl = hasStart
-                        ? getGoogleMapsPointUrl(rec?.startPoint)
-                        : hasEnd
-                        ? getGoogleMapsPointUrl(rec?.endPoint)
-                        : '';
+                      const hasAnyMapCoord =
+                        hasStart ||
+                        hasEnd ||
+                        hasValidCoord(rec?.signboardPoint) ||
+                        Boolean(rec?.routePath && rec.routePath.length >= 2);
                       const isBuildingCode = (project.projectCode || '').trim().startsWith('อ.');
 
                       return (
@@ -886,29 +908,20 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                                   : '1. พิกัดโครงการ (จุดเริ่มต้น - จุดสิ้นสุด)'}
                               </span>
                             </h4>
-                            {routeUrl ? (
-                              <a
-                                href={routeUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition"
-                                title="ดูเส้นทางจากจุดเริ่มต้นไปยังจุดสิ้นสุดบน Google Maps"
+                            {hasAnyMapCoord && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLocalMapFocusTarget({ kind: 'project', id: project.id });
+                                  setViewMode('map');
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition cursor-pointer whitespace-nowrap"
+                                title="เปิดดูเส้นทาง/พิกัดโครงการนี้ในแผนที่สายทางของระบบก่อน"
                               >
-                                <Compass className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>ดูเส้นทางเริ่มต้น → สิ้นสุด</span>
-                              </a>
-                            ) : singleCoordUrl ? (
-                              <a
-                                href={singleCoordUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition"
-                                title="เปิดดูพิกัดจุดดำเนินการบน Google Maps"
-                              >
-                                <Navigation className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>เปิดดูจุดบน Google Maps</span>
-                              </a>
-                            ) : null}
+                                <MapIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>ดูบนแผนที่สายทาง</span>
+                              </button>
+                            )}
                           </div>
 
                           {/* จุดเริ่มต้น / จุดดำเนินการโครงการ */}
@@ -1001,15 +1014,17 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                               </div>
                             )}
                             {signUrl && (
-                              <a
-                                href={signUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition"
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLocalMapFocusTarget({ kind: 'project', id: project.id });
+                                  setViewMode('map');
+                                }}
+                                className="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                               >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                                <span>ดูพิกัดป้ายบน Google Maps</span>
-                              </a>
+                                <MapIcon className="w-3.5 h-3.5" />
+                                <span>ดูพิกัดป้ายบนแผนที่สายทาง</span>
+                              </button>
                             )}
                           </>
                         ) : (

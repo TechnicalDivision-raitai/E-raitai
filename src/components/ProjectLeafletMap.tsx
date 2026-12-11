@@ -26,7 +26,13 @@ import {
   Wrench,
   X
 } from 'lucide-react';
-import { LocalRoadRecord, Project, ProjectArchiveAttachment, RepairRequest } from '../types/project';
+import {
+  FocusedMapTarget,
+  LocalRoadRecord,
+  Project,
+  ProjectArchiveAttachment,
+  RepairRequest
+} from '../types/project';
 import { formatCurrency } from '../utils/thaiDate';
 import {
   RAI_TAI_DEFAULT_CENTER,
@@ -61,6 +67,8 @@ interface ProjectLeafletMapProps {
   localRoads?: LocalRoadRecord[];
   focusedLocalRoadId?: string | null;
   onClearFocusedLocalRoad?: () => void;
+  focusedMapTarget?: FocusedMapTarget | null;
+  onClearFocusedMapTarget?: () => void;
   compareLocalRoadPair?: [string, string] | null;
   onClearCompareLocalRoadPair?: () => void;
   isAdmin: boolean;
@@ -146,6 +154,8 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   localRoads = [],
   focusedLocalRoadId = null,
   onClearFocusedLocalRoad,
+  focusedMapTarget = null,
+  onClearFocusedMapTarget,
   compareLocalRoadPair = null,
   onClearCompareLocalRoadPair,
   isAdmin,
@@ -175,6 +185,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   const [showOverlapHighlights, setShowOverlapHighlights] = useState<boolean>(false);
   const [isOverlapModalOpen, setIsOverlapModalOpen] = useState<boolean>(false);
   const [comparePairIds, setComparePairIds] = useState<[string, string] | null>(null);
+  const [singleFocusTarget, setSingleFocusTarget] = useState<FocusedMapTarget | null>(null);
   const [selection, setSelection] = useState<MapSelection>(null);
   const [lightboxUrl, setLightboxUrl] = useState<{ url: string; title: string } | null>(null);
   const [isSnappingLocalRoadId, setIsSnappingLocalRoadId] = useState<string | null>(null);
@@ -295,8 +306,51 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
   const selectedLocalRoadEntry = useMemo(() => {
     if (selection?.kind !== 'local_road') return null;
-    return mappedLocalRoads.find(m => m.road.id === selection.id) || null;
-  }, [selection, mappedLocalRoads]);
+    const found = mappedLocalRoads.find(m => m.road.id === selection.id);
+    if (found) return found;
+    const rawRoad = localRoads.find(r => r.id === selection.id);
+    if (!rawRoad) return null;
+    const start = parseNumericLatLng(rawRoad.startLat, rawRoad.startLng);
+    const end = parseNumericLatLng(rawRoad.endLat, rawRoad.endLng);
+    const routeCoords = getLocalRoadRouteCoords(rawRoad);
+    if (!start && !end && routeCoords.length < 2) return null;
+    return {
+      road: rawRoad,
+      start,
+      end,
+      routeCoords,
+      routeDistanceMeters: calculatePolylineDistanceMeters(routeCoords)
+    };
+  }, [selection, mappedLocalRoads, localRoads]);
+
+  const singleFocusSummary = useMemo(() => {
+    if (!singleFocusTarget) return null;
+    if (singleFocusTarget.kind === 'local_road') {
+      const road = localRoads.find(r => r.id === singleFocusTarget.id);
+      if (!road) return null;
+      return {
+        kindLabel: 'ทางหลวงท้องถิ่น',
+        code: road.highwayCode || `ลำดับที่ ${road.sequenceNo}`,
+        title: road.roadName || 'ไม่ระบุชื่อถนน'
+      };
+    }
+    if (singleFocusTarget.kind === 'project') {
+      const proj = projects.find(p => p.id === singleFocusTarget.id);
+      if (!proj) return null;
+      return {
+        kindLabel: 'โครงการ',
+        code: proj.projectCode,
+        title: proj.name
+      };
+    }
+    const req = repairRequests.find(r => r.id === singleFocusTarget.id);
+    if (!req) return null;
+    return {
+      kindLabel: 'คำร้องแจ้งซ่อม',
+      code: req.requestCode,
+      title: req.roadName || req.subject
+    };
+  }, [singleFocusTarget, localRoads, projects, repairRequests]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -403,7 +457,73 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     }
   };
 
+  const focusSingleTarget = (target: FocusedMapTarget) => {
+    setComparePairIds(null);
+    setSingleFocusTarget(target);
+    setSelection(target);
+
+    if (target.kind === 'local_road') {
+      setShowLocalRoads(true);
+    } else if (target.kind === 'project') {
+      setShowProjects(true);
+      const pEntry = mappedProjects.find(m => m.project.id === target.id);
+      if (pEntry?.signboard) {
+        setShowSignboards(true);
+      }
+    } else if (target.kind === 'repair') {
+      setShowRepairs(true);
+    }
+
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const pts: [number, number][] = [];
+    if (target.kind === 'local_road') {
+      const road = localRoads.find(r => r.id === target.id);
+      if (road) {
+        pts.push(...getLocalRoadRouteCoords(road));
+        const s = parseNumericLatLng(road.startLat, road.startLng);
+        const e = parseNumericLatLng(road.endLat, road.endLng);
+        if (s) pts.push(s);
+        if (e) pts.push(e);
+      }
+    } else if (target.kind === 'project') {
+      const item = mappedProjects.find(m => m.project.id === target.id);
+      if (item) {
+        pts.push(...item.routeCoords);
+        if (item.start) pts.push(item.start);
+        if (item.end) pts.push(item.end);
+        if (item.signboard) pts.push(item.signboard);
+      }
+    } else if (target.kind === 'repair') {
+      const item = mappedRepairs.find(m => m.request.id === target.id);
+      if (item) {
+        pts.push(item.coord);
+      }
+    }
+
+    if (pts.length >= 2) {
+      window.setTimeout(() => {
+        map.invalidateSize();
+        map.fitBounds(L.latLngBounds(pts), { padding: [52, 52], maxZoom: 16 });
+      }, 160);
+    } else if (pts.length === 1) {
+      window.setTimeout(() => {
+        map.invalidateSize();
+        map.setView(pts[0], 17);
+      }, 160);
+    }
+  };
+
+  const exitSingleFocusMode = () => {
+    setSingleFocusTarget(null);
+    window.setTimeout(() => {
+      fitMapToAll();
+    }, 60);
+  };
+
   const focusComparePair = (pairIds: [string, string]) => {
+    setSingleFocusTarget(null);
     setComparePairIds(pairIds);
     setShowLocalRoads(true);
     setShowOverlapHighlights(true);
@@ -562,6 +682,187 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             { sticky: true, direction: 'top', opacity: 0.97 }
           );
         });
+      }
+      return;
+    }
+
+    if (singleFocusTarget) {
+      if (singleFocusTarget.kind === 'local_road') {
+        const road = localRoads.find(r => r.id === singleFocusTarget.id);
+        if (road) {
+          const start = parseNumericLatLng(road.startLat, road.startLng);
+          const end = parseNumericLatLng(road.endLat, road.endLng);
+          const routeCoords = getLocalRoadRouteCoords(road);
+          const routeDistanceMeters = calculatePolylineDistanceMeters(routeCoords);
+          const isPrimary = road.roadClass === 'หลัก';
+          const lineColor = isPrimary ? '#4338ca' : '#2563eb';
+          const hasSavedRoute = Boolean(road.routePath && road.routePath.length >= 2);
+          const routeNote =
+            hasSavedRoute && routeDistanceMeters > 0
+              ? `<div style="font-size:10px;color:#4338ca;margin-top:2px;">แนวถนนบนแผนที่: ${escapeHtml(
+                  formatDistanceThai(routeDistanceMeters)
+                )}</div>`
+              : '';
+          const tooltipHtml = `
+            <div style="font-family:Sarabun,sans-serif;min-width:190px;max-width:270px;white-space:normal;">
+              <div style="font-weight:700;font-size:12px;color:#1e3a8a;display:flex;align-items:center;gap:5px;">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${lineColor};flex-shrink:0;"></span>
+                <span>ทางหลวงท้องถิ่น ${escapeHtml(road.highwayCode || `#${road.sequenceNo}`)}</span>
+              </div>
+              <div style="font-size:12px;font-weight:600;color:#0f172a;margin-top:2px;line-height:1.35;">${escapeHtml(
+                road.roadName || 'ไม่ระบุชื่อถนน'
+              )}</div>
+              <div style="font-size:11px;color:#1d4ed8;margin-top:3px;font-weight:600;">
+                ${road.roadClass ? `สาย${escapeHtml(road.roadClass)} · ` : ''}ความยาว ${escapeHtml(
+                  formatRoadMeters(road.totalLengthMeters, true)
+                )}
+              </div>
+              ${routeNote}
+            </div>
+          `;
+          const onSelectRoad = () => setSelection({ kind: 'local_road', id: road.id });
+
+          if (routeCoords.length >= 2) {
+            const casing = L.polyline(routeCoords, {
+              color: '#fef08a',
+              weight: 9,
+              opacity: 0.92,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
+            const roadLine = L.polyline(routeCoords, {
+              color: lineColor,
+              weight: 5,
+              opacity: 0.98,
+              dashArray: hasSavedRoute || isPrimary ? undefined : '7 5',
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
+            roadLine.bindTooltip(tooltipHtml, { sticky: true, direction: 'top', opacity: 0.97 });
+            casing.on('click', onSelectRoad);
+            roadLine.on('click', onSelectRoad);
+          }
+
+          if (start) {
+            const mStart = L.marker(start, {
+              icon: createPinIcon(lineColor, 'ท', 23)
+            }).addTo(group);
+            mStart.bindTooltip(tooltipHtml, { direction: 'top', opacity: 0.97 });
+            mStart.on('click', onSelectRoad);
+          }
+
+          if (end) {
+            const mEnd = L.marker(end, {
+              icon: createPinIcon('#0ea5e9', 'ส', 21)
+            }).addTo(group);
+            mEnd.bindTooltip(tooltipHtml, { direction: 'top', opacity: 0.97 });
+            mEnd.on('click', onSelectRoad);
+          }
+        }
+      } else if (singleFocusTarget.kind === 'project') {
+        const item = mappedProjects.find(m => m.project.id === singleFocusTarget.id);
+        if (item) {
+          const { project, start, end, signboard, routeCoords, distanceMeters } = item;
+          const visual = getStatusMapVisual(project.status);
+          const isLinearRoute = routeCoords.length >= 2;
+          const isBuilding = (project.projectCode || '').trim().startsWith('อ.');
+          const onSelect = () => setSelection({ kind: 'project', id: project.id });
+
+          if (isLinearRoute) {
+            const casing = L.polyline(routeCoords, {
+              color: '#fef08a',
+              weight: 10,
+              opacity: 0.94,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
+            const roadLine = L.polyline(routeCoords, {
+              color: visual.stroke,
+              weight: 6,
+              opacity: 1,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
+            roadLine.bindTooltip(
+              buildProjectTooltipHtml(project, visual, 'แนวสายทางโครงการ', distanceMeters),
+              { sticky: true, direction: 'top', opacity: 0.97 }
+            );
+            casing.on('click', onSelect);
+            roadLine.on('click', onSelect);
+          }
+
+          if (start) {
+            const singleSpotLabel = isBuilding
+              ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
+              : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
+            const startMarker = L.marker(start, {
+              icon: !isLinearRoute
+                ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', 26)
+                : createPinIcon('#10b981', 'ร', 24)
+            }).addTo(group);
+            startMarker.bindTooltip(
+              buildProjectTooltipHtml(
+                project,
+                visual,
+                !isLinearRoute ? singleSpotLabel : 'จุดเริ่มต้นโครงการ',
+                isLinearRoute ? distanceMeters : 0
+              ),
+              { direction: 'top', opacity: 0.97 }
+            );
+            startMarker.on('click', onSelect);
+          }
+
+          if (end) {
+            const singleEndLabel = isBuilding
+              ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
+              : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
+            const endMarker = L.marker(end, {
+              icon: !isLinearRoute
+                ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', 26)
+                : createPinIcon('#f43f5e', 'ส', 24)
+            }).addTo(group);
+            endMarker.bindTooltip(
+              buildProjectTooltipHtml(
+                project,
+                visual,
+                !isLinearRoute ? singleEndLabel : 'จุดสิ้นสุดโครงการ',
+                isLinearRoute ? distanceMeters : 0
+              ),
+              { direction: 'top', opacity: 0.97 }
+            );
+            endMarker.on('click', onSelect);
+          }
+
+          if (signboard) {
+            const signMarker = L.marker(signboard, {
+              icon: createPinIcon('#9333ea', 'ป', 22)
+            }).addTo(group);
+            signMarker.bindTooltip(
+              buildProjectTooltipHtml(project, visual, 'จุดติดตั้งป้ายแสดงโครงการ', 0),
+              { direction: 'top', opacity: 0.97 }
+            );
+            signMarker.on('click', onSelect);
+          }
+        }
+      } else if (singleFocusTarget.kind === 'repair') {
+        const item = mappedRepairs.find(m => m.request.id === singleFocusTarget.id);
+        if (item) {
+          const { request, coord } = item;
+          const marker = L.marker(coord, { icon: createRepairPinIcon() }).addTo(group);
+          const statusMeta = REPAIR_STATUS_META[request.status] || REPAIR_STATUS_META.received;
+          marker.bindTooltip(
+            `<div style="font-family:Sarabun,sans-serif;">
+              <div style="font-weight:700;font-size:12px;color:#b45309;">แจ้งซ่อม ${escapeHtml(
+                request.requestCode
+              )} (${escapeHtml(statusMeta.label)})</div>
+              <div style="font-size:12px;color:#0f172a;">${escapeHtml(
+                request.roadName || request.subject
+              )}</div>
+            </div>`,
+            { direction: 'top' }
+          );
+          marker.on('click', () => setSelection({ kind: 'repair', id: request.id }));
+        }
       }
       return;
     }
@@ -789,6 +1090,8 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     showOverlapHighlights,
     overlapAnalysis,
     comparedRoadsPair,
+    singleFocusTarget,
+    localRoads,
     selection
   ]);
 
@@ -797,34 +1100,47 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     [mappedProjects]
   );
 
-  // Fit bounds when dataset changes (unless focusing on a specific local road or compare mode)
+  // Fit bounds when dataset changes (unless focusing on a specific item or compare mode)
   useEffect(() => {
-    if (focusedLocalRoadId || compareLocalRoadPair || comparePairIds) return;
-    fitMapToAll();
-  }, [mappedProjectIdsKey, mappedRepairs.length, showRepairs, focusedLocalRoadId, compareLocalRoadPair, comparePairIds]);
-
-  // If jumped directly from LocalRoadsView with a focused road ID, auto-enable the layer and zoom to it
-  useEffect(() => {
-    if (!focusedLocalRoadId) return;
-    const entry = mappedLocalRoads.find(m => m.road.id === focusedLocalRoadId);
-    if (!entry) return;
-    setComparePairIds(null);
-    setShowLocalRoads(true);
-    setSelection({ kind: 'local_road', id: focusedLocalRoadId });
-
-    const map = mapInstanceRef.current;
-    if (map) {
-      const pts: [number, number][] = [...entry.routeCoords];
-      if (entry.start) pts.push(entry.start);
-      if (entry.end) pts.push(entry.end);
-      if (pts.length >= 2) {
-        map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 16 });
-      } else if (pts.length === 1) {
-        map.setView(pts[0], 16);
-      }
+    if (
+      focusedLocalRoadId ||
+      focusedMapTarget ||
+      singleFocusTarget ||
+      compareLocalRoadPair ||
+      comparePairIds
+    ) {
+      return;
     }
-    onClearFocusedLocalRoad?.();
-  }, [focusedLocalRoadId, mappedLocalRoads, onClearFocusedLocalRoad]);
+    fitMapToAll();
+  }, [
+    mappedProjectIdsKey,
+    mappedRepairs.length,
+    showRepairs,
+    focusedLocalRoadId,
+    focusedMapTarget,
+    singleFocusTarget,
+    compareLocalRoadPair,
+    comparePairIds
+  ]);
+
+  // If jumped directly from another registry with a focused target (or legacy focusedLocalRoadId), isolate & zoom to it
+  useEffect(() => {
+    const incoming: FocusedMapTarget | null =
+      focusedMapTarget || (focusedLocalRoadId ? { kind: 'local_road', id: focusedLocalRoadId } : null);
+    if (!incoming) return;
+
+    focusSingleTarget(incoming);
+    if (focusedMapTarget) onClearFocusedMapTarget?.();
+    if (focusedLocalRoadId) onClearFocusedLocalRoad?.();
+  }, [
+    focusedMapTarget,
+    focusedLocalRoadId,
+    localRoads,
+    mappedProjects,
+    mappedRepairs,
+    onClearFocusedMapTarget,
+    onClearFocusedLocalRoad
+  ]);
 
   // If jumped from LocalRoadsView to compare two overlapping roads on the map
   useEffect(() => {
@@ -1163,6 +1479,35 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             >
               <X className="w-3.5 h-3.5" />
               <span>ออกจากโหมดเทียบ</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Isolated Single-Item Focus Mode Banner */}
+      {!comparedRoadsPair && singleFocusSummary && (
+        <div className="px-4 py-2.5 bg-slate-900 text-white border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+            <span className="font-bold text-sky-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              <MapPin className="w-4 h-4" />
+              <span>แสดงเฉพาะ{singleFocusSummary.kindLabel}ที่เลือก:</span>
+            </span>
+            <span className="font-mono font-bold text-amber-200 whitespace-nowrap">
+              {singleFocusSummary.code}
+            </span>
+            <span className="font-semibold text-white truncate max-w-[420px]">
+              {singleFocusSummary.title}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={exitSingleFocusMode}
+              className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>แสดงทุกสายทางบนแผนที่</span>
             </button>
           </div>
         </div>
@@ -1557,8 +1902,16 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="px-2 py-0.5 rounded-md font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                  มีทะเบียนทางหลวงท้องถิ่น
+                <span
+                  className={`px-2 py-0.5 rounded-md font-bold border ${
+                    selectedLocalRoadEntry.road.hasRegistry
+                      ? 'bg-blue-100 text-blue-800 border-blue-200'
+                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {selectedLocalRoadEntry.road.hasRegistry
+                    ? 'มีทะเบียนทางหลวงท้องถิ่น'
+                    : 'ไม่มีทะเบียนทางหลวงท้องถิ่น'}
                 </span>
                 {selectedLocalRoadEntry.road.roadClass && (
                   <span className="px-2 py-0.5 rounded-md font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">

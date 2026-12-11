@@ -1609,6 +1609,15 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
           setModalOpen(false);
           setEditingRoad(null);
         }}
+        onOpenOnMap={
+          onOpenOnMap
+            ? road => {
+                setModalOpen(false);
+                setEditingRoad(null);
+                onOpenOnMap(road);
+              }
+            : undefined
+        }
       />
 
       {/* Road Overlap Inspector Modal */}

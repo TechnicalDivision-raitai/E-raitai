@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Compass,
   Loader2,
+  Map as MapIcon,
   MapPin,
   Navigation,
   Route,
@@ -38,6 +39,7 @@ interface LocalRoadModalProps {
   isAdmin: boolean;
   onClose: () => void;
   onSave: (road: LocalRoadRecord) => void;
+  onOpenOnMap?: (road: LocalRoadRecord) => void;
 }
 
 export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
@@ -46,7 +48,8 @@ export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
   existingRoads,
   isAdmin,
   onClose,
-  onSave
+  onSave,
+  onOpenOnMap
 }) => {
   const [form, setForm] = useState<LocalRoadRecord | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -609,19 +612,32 @@ export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
               </div>
             </div>
 
-            {form.startLat && form.startLng && form.endLat && form.endLng && (
+            {(Boolean(form.startLat && form.startLng) ||
+              Boolean(form.endLat && form.endLng) ||
+              Boolean(form.routePath && form.routePath.length >= 2)) && (
               <div className="flex justify-end">
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(
-                    `${form.startLat},${form.startLng}`
-                  )}&destination=${encodeURIComponent(`${form.endLat},${form.endLng}`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-900"
-                >
-                  <Navigation className="w-3.5 h-3.5" />
-                  <span>เปิดดูเส้นทางใน Google Maps</span>
-                </a>
+                {onOpenOnMap && initialRoad ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenOnMap(form)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    <MapIcon className="w-3.5 h-3.5" />
+                    <span>ดูสายทางนี้บนแผนที่สายทาง (ในระบบ)</span>
+                  </button>
+                ) : form.startLat && form.startLng && form.endLat && form.endLng ? (
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(
+                      `${form.startLat},${form.startLng}`
+                    )}&destination=${encodeURIComponent(`${form.endLat},${form.endLng}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-900"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>เปิดดูเส้นทางใน Google Maps</span>
+                  </a>
+                ) : null}
               </div>
             )}
           </div>

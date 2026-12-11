@@ -24,6 +24,7 @@ import {
   Signpost,
   Image as ImageIcon,
   Compass,
+  Map as MapIcon,
   Trash2
 } from 'lucide-react';
 import {
@@ -58,6 +59,7 @@ interface ProjectDetailModalProps {
   onClose: () => void;
   onEdit: (p: Project) => void;
   onUpdateProject?: (p: Project) => void;
+  onOpenOnMap?: (p: Project) => void;
   currentUser: UserProfile;
   initialTab?: number;
 }
@@ -132,6 +134,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   onClose,
   onEdit,
   onUpdateProject,
+  onOpenOnMap,
   currentUser,
   initialTab = 1
 }) => {
@@ -1159,9 +1162,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
             const startUrl = getGoogleMapsPointUrl(rec?.startPoint);
             const endUrl = getGoogleMapsPointUrl(rec?.endPoint);
             const singleCoordUrl = startUrl || endUrl;
+            const hasSignboard = hasValidCoord(rec?.signboardPoint);
+            const hasRoutePath = Boolean(rec?.routePath && rec.routePath.length >= 2);
+            const hasAnyMapCoord = hasStart || hasEnd || hasSignboard || hasRoutePath;
             const isSingleSpot =
-              (hasStart && !hasEnd && !(rec?.routePath && rec.routePath.length >= 2)) ||
-              (!hasStart && hasEnd && !(rec?.routePath && rec.routePath.length >= 2));
+              (hasStart && !hasEnd && !hasRoutePath) ||
+              (!hasStart && hasEnd && !hasRoutePath);
             const isBuildingCode = (project.projectCode || '').trim().startsWith('อ.');
 
             return (
@@ -1173,12 +1179,27 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                       <span>8. ข้อมูลโครงการ (พิกัดโครงการ • พิกัดป้ายแสดงโครงการ • รูปภาพโครงการ)</span>
                     </h4>
                     <p className="text-[11px] text-emerald-800">
-                      ข้อมูลส่วนนี้จัดเก็บไว้เพื่อเปิดดูย้อนหลังและเปิดแผนที่ผ่าน Google Maps
+                      เปิดดูเส้นทางและพิกัดบนแผนที่สายทางในระบบก่อน และสามารถกดลิงก์นำทางไป Google Maps จริงต่อได้จากหน้าแผนที่
                     </p>
                   </div>
                 </div>
 
-                {routeUrl ? (
+                {onOpenOnMap && hasAnyMapCoord ? (
+                  <div className="flex justify-start no-print">
+                    <button
+                      type="button"
+                      onClick={() => onOpenOnMap(project)}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                    >
+                      <MapIcon className="w-4 h-4" />
+                      <span>
+                        {routeUrl || hasRoutePath
+                          ? 'เปิดดูเส้นทางในแผนที่สายทาง (ในระบบ)'
+                          : 'เปิดดูพิกัดในแผนที่สายทาง (ในระบบ)'}
+                      </span>
+                    </button>
+                  </div>
+                ) : routeUrl ? (
                   <div className="flex justify-start no-print">
                     <a
                       href={routeUrl}
@@ -1219,17 +1240,27 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                             : '1.1 จุดเริ่มต้นโครงการ'}
                         </span>
                       </span>
-                      {startUrl && (
-                        <a
-                          href={startUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          <span>เปิดดู Google Maps</span>
-                        </a>
-                      )}
+                      {startUrl &&
+                        (onOpenOnMap ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenOnMap(project)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print cursor-pointer"
+                          >
+                            <MapIcon className="w-3 h-3" />
+                            <span>ดูในแผนที่สายทาง</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={startUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>เปิดดู Google Maps</span>
+                          </a>
+                        ))}
                     </div>
                     {hasStart ? (
                       <div className="bg-white p-3 rounded-xl border border-emerald-200 text-xs space-y-1">
@@ -1259,17 +1290,27 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                         <Navigation className="w-4 h-4 text-rose-600 shrink-0" />
                         <span>1.2 จุดสิ้นสุดโครงการ</span>
                       </span>
-                      {endUrl && (
-                        <a
-                          href={endUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          <span>เปิดดู Google Maps</span>
-                        </a>
-                      )}
+                      {endUrl &&
+                        (onOpenOnMap ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenOnMap(project)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print cursor-pointer"
+                          >
+                            <MapIcon className="w-3 h-3" />
+                            <span>ดูในแผนที่สายทาง</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={endUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>เปิดดู Google Maps</span>
+                          </a>
+                        ))}
                     </div>
                     {hasEnd ? (
                       <div className="bg-white p-3 rounded-xl border border-rose-200 text-xs space-y-1">
@@ -1301,17 +1342,27 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                         <Signpost className="w-4 h-4 text-purple-600 shrink-0" />
                         <span>2. พิกัดป้ายแสดงโครงการ</span>
                       </span>
-                      {getGoogleMapsPointUrl(rec?.signboardPoint) && (
-                        <a
-                          href={getGoogleMapsPointUrl(rec?.signboardPoint)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          <span>เปิดดู Google Maps</span>
-                        </a>
-                      )}
+                      {getGoogleMapsPointUrl(rec?.signboardPoint) &&
+                        (onOpenOnMap ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenOnMap(project)}
+                            className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print cursor-pointer"
+                          >
+                            <MapIcon className="w-3 h-3" />
+                            <span>ดูในแผนที่สายทาง</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={getGoogleMapsPointUrl(rec?.signboardPoint)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition shrink-0 no-print"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>เปิดดู Google Maps</span>
+                          </a>
+                        ))}
                     </div>
                     {hasValidCoord(rec?.signboardPoint) ? (
                       <div className="bg-white p-3 rounded-xl border border-purple-200 text-xs space-y-1">

@@ -24,6 +24,7 @@ import { RepairRequestsView } from './components/RepairRequestsView';
 import { LocalRoadsView } from './components/LocalRoadsView';
 import { ProjectCodeRenumberModal } from './components/ProjectCodeRenumberModal';
 import {
+  FocusedMapTarget,
   LocalRoadRecord,
   Project,
   ProjectArchiveRecord,
@@ -105,7 +106,7 @@ export default function App() {
     getStoredRepairRequests()
   );
   const [localRoads, setLocalRoads] = useState<LocalRoadRecord[]>(() => getStoredLocalRoads());
-  const [focusedLocalRoadId, setFocusedLocalRoadId] = useState<string | null>(null);
+  const [focusedMapTarget, setFocusedMapTarget] = useState<FocusedMapTarget | null>(null);
   const [compareLocalRoadPair, setCompareLocalRoadPair] = useState<[string, string] | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getStoredUser());
   const [currentTab, setCurrentTab] = useState<string>(() => {
@@ -1538,8 +1539,8 @@ export default function App() {
               projects={projects}
               repairRequests={repairRequests}
               localRoads={localRoads}
-              focusedLocalRoadId={focusedLocalRoadId}
-              onClearFocusedLocalRoad={() => setFocusedLocalRoadId(null)}
+              focusedMapTarget={focusedMapTarget}
+              onClearFocusedMapTarget={() => setFocusedMapTarget(null)}
               compareLocalRoadPair={compareLocalRoadPair}
               onClearCompareLocalRoadPair={() => setCompareLocalRoadPair(null)}
               availableYears={availableYears}
@@ -1567,10 +1568,12 @@ export default function App() {
               onDeleteRoad={handleDeleteLocalRoad}
               onImportRoads={handleImportLocalRoads}
               onOpenOnMap={road => {
-                setFocusedLocalRoadId(road.id);
+                setCompareLocalRoadPair(null);
+                setFocusedMapTarget({ kind: 'local_road', id: road.id });
                 setCurrentTab('project_records');
               }}
               onCompareRoadsOnMap={(roadAId, roadBId) => {
+                setFocusedMapTarget(null);
                 setCompareLocalRoadPair([roadAId, roadBId]);
                 setCurrentTab('project_records');
               }}
@@ -1594,6 +1597,11 @@ export default function App() {
               onSaveRequest={handleSaveRepairRequest}
               onDeleteRequest={handleDeleteRepairRequest}
               onQuickStatusChange={handleQuickRepairStatusChange}
+              onOpenOnMap={req => {
+                setCompareLocalRoadPair(null);
+                setFocusedMapTarget({ kind: 'repair', id: req.id });
+                setCurrentTab('project_records');
+              }}
               needsScriptUpdate={repairNeedsScriptUpdate}
               syncError={repairSyncError}
               isSyncing={repairSyncing}
@@ -1657,6 +1665,15 @@ export default function App() {
         onUpdateProject={updated => {
           handleUpdateSingleProject(updated);
           setSelectedProjectForDetail(updated);
+        }}
+        onOpenOnMap={p => {
+          setSelectedProjectForDetail(null);
+          setCompareLocalRoadPair(null);
+          if (filter.fiscalYear !== 'all' && Number(filter.fiscalYear) !== Number(p.fiscalYear)) {
+            setFilter(prev => ({ ...prev, fiscalYear: p.fiscalYear }));
+          }
+          setFocusedMapTarget({ kind: 'project', id: p.id });
+          setCurrentTab('project_records');
         }}
         currentUser={currentUser}
       />

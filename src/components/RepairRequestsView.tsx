@@ -13,7 +13,8 @@ import {
   FileText,
   CloudOff,
   Code2,
-  RefreshCw
+  RefreshCw,
+  Map as MapIcon
 } from 'lucide-react';
 import {
   RepairRequest,
@@ -37,6 +38,7 @@ interface RepairRequestsViewProps {
   onSaveRequest: (request: RepairRequest) => void;
   onDeleteRequest: (id: string) => void;
   onQuickStatusChange: (id: string, status: RepairRequestStatus) => void;
+  onOpenOnMap?: (request: RepairRequest) => void;
   onOpenManual?: () => void;
   needsScriptUpdate?: boolean;
   syncError?: string | null;
@@ -63,6 +65,7 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
   onSaveRequest,
   onDeleteRequest,
   onQuickStatusChange,
+  onOpenOnMap,
   onOpenManual,
   needsScriptUpdate = false,
   syncError = null,
@@ -637,6 +640,16 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
                           onClick={e => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center justify-end gap-0.5">
+                            {onOpenOnMap && req.locationLat?.trim() && req.locationLng?.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenOnMap(req)}
+                                title="ดูตำแหน่งในแผนที่สายทาง"
+                                className="p-1.5 rounded-lg text-sky-600 hover:text-sky-800 hover:bg-sky-50 transition cursor-pointer"
+                              >
+                                <MapIcon className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setDetailRequestId(req.id)}
@@ -739,6 +752,16 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
                         className="inline-flex items-center gap-1 shrink-0"
                         onClick={e => e.stopPropagation()}
                       >
+                        {onOpenOnMap && req.locationLat?.trim() && req.locationLng?.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenOnMap(req)}
+                            title="ดูตำแหน่งในแผนที่สายทาง"
+                            className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 cursor-pointer"
+                          >
+                            <MapIcon className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setDetailRequestId(req.id)}
@@ -812,6 +835,14 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
         onClose={() => setDetailRequestId(null)}
         onEdit={(req, tab) => openEditModal(req, tab || 1)}
         onQuickStatusChange={onQuickStatusChange}
+        onOpenOnMap={
+          onOpenOnMap
+            ? req => {
+                setDetailRequestId(null);
+                onOpenOnMap(req);
+              }
+            : undefined
+        }
       />
     </div>
   );

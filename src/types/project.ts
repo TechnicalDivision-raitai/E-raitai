@@ -413,3 +413,9 @@ export interface LocalRoadRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+export type FocusedMapTarget =
+  | { kind: 'local_road'; id: string }
+  | { kind: 'project'; id: string }
+  | { kind: 'repair'; id: string };
+
