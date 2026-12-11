@@ -1,4 +1,4 @@
-import { AttachmentFile, Project, ProjectStatus } from '../types/project';
+import { AttachmentFile, DEFAULT_ROAD_TYPES, Project, ProjectStatus } from '../types/project';
 import {
   formatThaiDate,
   getDeliveryContractStatus,
@@ -13,6 +13,7 @@ import {
   REMUNERATION_STATUS_LABELS,
   STATUS_LABELS
 } from './excelExport';
+import { cleanPersonnelDisplay, getPersonnelCanonicalKey, splitPersonnelNames } from './personnelMerge';
 
 export type StageExistence = 'all' | 'has' | 'missing';
 
@@ -55,10 +56,10 @@ export interface AdvancedProjectFilterCriteria {
   locationQuery: string;
   fiscalYears: number[];
   categories: string[];
+  roadTypes: string[]; // '__NONE__' means missing roadType
   statuses: ProjectStatus[];
   contractors: string[]; // '__NONE__' means missing contractor
   personnel: string[];
-  ackStatuses: Array<'รอรับทราบ' | 'รับทราบแล้ว' | '__NONE__'>;
   budgetRules: BudgetRuleItem[];
   stageRules: StageRuleItem[];
 }
@@ -77,9 +78,21 @@ export interface MatchedSubItem {
   details?: string;
 }
 
+export interface PersonnelRoleInfo {
+  label: string;
+  tabNumber: number;
+  tone: 'emerald' | 'amber' | 'rose' | 'blue' | 'slate';
+}
+
+export interface PersonnelRoleMatch {
+  name: string;
+  roles: PersonnelRoleInfo[];
+}
+
 export interface FilteredProjectResult {
   project: Project;
   matchedItems: MatchedSubItem[];
+  matchedPersonnel?: PersonnelRoleMatch[];
 }
 
 export interface FilterChip {
@@ -153,10 +166,10 @@ export const createEmptyAdvancedFilterCriteria = (): AdvancedProjectFilterCriter
   locationQuery: '',
   fiscalYears: [],
   categories: [],
+  roadTypes: [],
   statuses: [],
   contractors: [],
   personnel: [],
-  ackStatuses: [],
   budgetRules: [createEmptyBudgetRule('init')],
   stageRules: [createEmptyStageRule('init')]
 });
@@ -204,8 +217,7 @@ function formatDateRangeLabel(from?: string, to?: string): string {
 export function getProjectPersonnelNames(p: Project): string[] {
   const names = new Set<string>();
   const add = (val?: string | null) => {
-    const trimmed = (val || '').trim();
-    if (trimmed && trimmed !== '-') names.add(trimmed);
+    splitPersonnelNames(val).forEach(cleaned => names.add(cleaned));
   };
   add(p.responsiblePerson);
   add(p.torAuthor);
@@ -216,10 +228,77 @@ export function getProjectPersonnelNames(p: Project): string[] {
   return Array.from(names);
 }
 
+export function getProjectPersonnelRoleMatches(
+  p: Project,
+  selectedPersonnel: string[]
+): PersonnelRoleMatch[] {
+  if (!selectedPersonnel || selectedPersonnel.length === 0) return [];
+  const uniqueSelected = Array.from(
+    new Set(selectedPersonnel.map(n => cleanPersonnelDisplay(n)).filter(Boolean))
+  );
+  const matches: PersonnelRoleMatch[] = [];
+
+  for (const targetName of uniqueSelected) {
+    const targetCanonical = getPersonnelCanonicalKey(targetName);
+    if (!targetCanonical) continue;
+
+    const roles: PersonnelRoleInfo[] = [];
+    const seenKeys = new Set<string>();
+    const pushRole = (label: string, tabNumber: number, tone: PersonnelRoleInfo['tone']) => {
+      const key = `${tabNumber}::${label}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        roles.push({ label, tabNumber, tone });
+      }
+    };
+
+    const matchesTarget = (val?: string | null) =>
+      splitPersonnelNames(val).some(part => getPersonnelCanonicalKey(part) === targetCanonical);
+
+    if (matchesTarget(p.responsiblePerson)) {
+      pushRole('ผู้รับผิดชอบโครงการ', 1, 'emerald');
+    }
+    if (matchesTarget(p.torAuthor)) {
+      pushRole('ผู้จัดทำ TOR / ราคากลาง', 2, 'blue');
+    }
+    p.torCommittees?.forEach(c => {
+      if (matchesTarget(c?.name)) {
+        pushRole(c.role ? `กก.TOR/ราคากลาง (${c.role})` : 'กก.TOR/ราคากลาง', 2, 'blue');
+      }
+    });
+    const isSupervisor =
+      matchesTarget(p.supervisorName) ||
+      Boolean(p.supervisors?.some(s => matchesTarget(s?.name)));
+    if (isSupervisor) {
+      pushRole('ผู้ควบคุมงาน', 3, 'amber');
+    }
+    p.inspectCommittees?.forEach(c => {
+      if (matchesTarget(c?.name)) {
+        pushRole(c.role ? `กก.ตรวจรับงาน (${c.role})` : 'กก.ตรวจรับงาน', 3, 'emerald');
+      }
+    });
+
+    if (roles.length > 0) {
+      matches.push({ name: targetName, roles });
+    }
+  }
+
+  return matches;
+}
+
 export function extractFilterOptionFacetCounts(projects: Project[]) {
   const contractorCounts = new Map<string, number>();
   let missingContractorCount = 0;
-  const personnelCounts = new Map<string, number>();
+  const roadTypeCounts = new Map<string, number>();
+  let missingRoadTypeCount = 0;
+  const personnelCanonicalGroups = new Map<
+    string,
+    {
+      projectIds: Set<string>;
+      variantCounts: Map<string, number>;
+      rawVariantSet: Set<string>;
+    }
+  >();
   const categoryCounts = new Map<string, number>();
   const yearCounts = new Map<number, number>();
   const statusCounts = new Map<ProjectStatus, number>();
@@ -228,6 +307,12 @@ export function extractFilterOptionFacetCounts(projects: Project[]) {
     yearCounts.set(p.fiscalYear, (yearCounts.get(p.fiscalYear) || 0) + 1);
     if (p.budgetCategory) {
       categoryCounts.set(p.budgetCategory, (categoryCounts.get(p.budgetCategory) || 0) + 1);
+    }
+    const rType = (p.roadType || '').trim();
+    if (rType) {
+      roadTypeCounts.set(rType, (roadTypeCounts.get(rType) || 0) + 1);
+    } else {
+      missingRoadTypeCount += 1;
     }
     statusCounts.set(p.status, (statusCounts.get(p.status) || 0) + 1);
 
@@ -238,10 +323,58 @@ export function extractFilterOptionFacetCounts(projects: Project[]) {
       missingContractorCount += 1;
     }
 
-    getProjectPersonnelNames(p).forEach(name => {
-      personnelCounts.set(name, (personnelCounts.get(name) || 0) + 1);
-    });
+    const collectRawName = (raw?: string | null) => {
+      splitPersonnelNames(raw).forEach(clean => {
+        const canonical = getPersonnelCanonicalKey(clean);
+        if (!canonical) return;
+        let grp = personnelCanonicalGroups.get(canonical);
+        if (!grp) {
+          grp = {
+            projectIds: new Set<string>(),
+            variantCounts: new Map<string, number>(),
+            rawVariantSet: new Set<string>()
+          };
+          personnelCanonicalGroups.set(canonical, grp);
+        }
+        grp.projectIds.add(p.id);
+        grp.variantCounts.set(clean, (grp.variantCounts.get(clean) || 0) + 1);
+        grp.rawVariantSet.add(clean);
+      });
+    };
+
+    collectRawName(p.responsiblePerson);
+    collectRawName(p.torAuthor);
+    collectRawName(p.supervisorName);
+    p.supervisors?.forEach(s => collectRawName(s?.name));
+    p.torCommittees?.forEach(c => collectRawName(c?.name));
+    p.inspectCommittees?.forEach(c => collectRawName(c?.name));
   });
+
+  const personnelList = Array.from(personnelCanonicalGroups.values())
+    .map(grp => {
+      const sortedVariants = Array.from(grp.variantCounts.entries()).sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        return b[0].length - a[0].length;
+      });
+      const representative = sortedVariants[0][0];
+      return {
+        value: representative,
+        count: grp.projectIds.size,
+        variants: Array.from(grp.rawVariantSet),
+        variantCount: grp.rawVariantSet.size
+      };
+    })
+    .sort((a, b) => a.value.localeCompare(b.value, 'th'));
+
+  const defaultRoadTypeSet = new Set<string>(DEFAULT_ROAD_TYPES);
+  const customRoadTypes = Array.from(roadTypeCounts.keys())
+    .filter(rt => !defaultRoadTypeSet.has(rt))
+    .sort((a, b) => a.localeCompare(b, 'th'));
+
+  const roadTypes = [
+    ...DEFAULT_ROAD_TYPES.map(rt => ({ value: rt, count: roadTypeCounts.get(rt) || 0 })),
+    ...customRoadTypes.map(rt => ({ value: rt, count: roadTypeCounts.get(rt) || 0 }))
+  ];
 
   return {
     years: Array.from(yearCounts.entries())
@@ -250,6 +383,8 @@ export function extractFilterOptionFacetCounts(projects: Project[]) {
     categories: Array.from(categoryCounts.entries())
       .sort((a, b) => a[0].localeCompare(b[0], 'th'))
       .map(([value, count]) => ({ value, count })),
+    roadTypes,
+    missingRoadTypeCount,
     statuses: (Object.keys(STATUS_LABELS) as ProjectStatus[]).map(value => ({
       value,
       label: STATUS_LABELS[value],
@@ -259,9 +394,7 @@ export function extractFilterOptionFacetCounts(projects: Project[]) {
       .sort((a, b) => a[0].localeCompare(b[0], 'th'))
       .map(([value, count]) => ({ value, count })),
     missingContractorCount,
-    personnel: Array.from(personnelCounts.entries())
-      .sort((a, b) => a[0].localeCompare(b[0], 'th'))
-      .map(([value, count]) => ({ value, count }))
+    personnel: personnelList
   };
 }
 
@@ -273,6 +406,7 @@ function projectMatchesKeyword(p: Project, query: string): boolean {
     p.name,
     p.fiscalYear,
     p.budgetCategory,
+    p.roadType,
     p.meetingSession,
     p.location,
     p.description,
@@ -1022,6 +1156,16 @@ export function evaluateAdvancedFilter(
           : `หมวดงบ: ${criteria.categories.length} รายการ`
     });
   }
+  const selectedRoadTypes = criteria.roadTypes || [];
+  if (selectedRoadTypes.length > 0) {
+    activeChips.push({
+      key: 'roadTypes',
+      label:
+        selectedRoadTypes.length <= 2
+          ? `ประเภทถนน: ${selectedRoadTypes.map(r => (r === '__NONE__' ? 'ยังไม่ระบุ' : r)).join(', ')}`
+          : `ประเภทถนน: ${selectedRoadTypes.length} ประเภท`
+    });
+  }
   if (criteria.statuses.length > 0) {
     activeChips.push({
       key: 'statuses',
@@ -1047,12 +1191,6 @@ export function evaluateAdvancedFilter(
         criteria.personnel.length === 1
           ? `ผู้รับผิดชอบ/กก.: ${criteria.personnel[0]}`
           : `ผู้รับผิดชอบ/กก.: ${criteria.personnel.length} คน`
-    });
-  }
-  if (criteria.ackStatuses.length > 0) {
-    activeChips.push({
-      key: 'ackStatuses',
-      label: `รับทราบงาน: ${criteria.ackStatuses.map(a => (a === '__NONE__' ? 'ไม่ระบุ' : a)).join(', ')}`
     });
   }
 
@@ -1085,6 +1223,13 @@ export function evaluateAdvancedFilter(
   for (const p of projects) {
     if (criteria.fiscalYears.length > 0 && !criteria.fiscalYears.includes(p.fiscalYear)) continue;
     if (criteria.categories.length > 0 && !criteria.categories.includes(p.budgetCategory)) continue;
+    if (selectedRoadTypes.length > 0) {
+      const rType = (p.roadType || '').trim();
+      const matchedRoadType = rType
+        ? selectedRoadTypes.includes(rType)
+        : selectedRoadTypes.includes('__NONE__');
+      if (!matchedRoadType) continue;
+    }
     if (criteria.statuses.length > 0 && !criteria.statuses.includes(p.status)) continue;
 
     if (criteria.contractors.length > 0) {
@@ -1096,13 +1241,11 @@ export function evaluateAdvancedFilter(
     }
 
     if (criteria.personnel.length > 0) {
+      const selectedCanonSet = new Set(
+        criteria.personnel.map(getPersonnelCanonicalKey).filter(Boolean)
+      );
       const pNames = getProjectPersonnelNames(p);
-      if (!criteria.personnel.some(sel => pNames.includes(sel))) continue;
-    }
-
-    if (criteria.ackStatuses.length > 0) {
-      const ack = p.ackStatus || '__NONE__';
-      if (!criteria.ackStatuses.includes(ack)) continue;
+      if (!pNames.some(name => selectedCanonSet.has(getPersonnelCanonicalKey(name)))) continue;
     }
 
     if (criteria.locationQuery.trim()) {
@@ -1133,6 +1276,11 @@ export function evaluateAdvancedFilter(
     }
     if (!passedBudget) continue;
 
+    const matchedPersonnel =
+      criteria.personnel.length > 0
+        ? getProjectPersonnelRoleMatches(p, criteria.personnel)
+        : undefined;
+
     if (activeStageRules.length > 0) {
       const ruleResults = activeStageRules.map(rule => evaluateSingleStageRule(p, rule));
       const passedStages =
@@ -1144,9 +1292,9 @@ export function evaluateAdvancedFilter(
 
       const matchedItems = ruleResults.filter(r => r.matched).flatMap(r => r.items);
       totalMatchedItems += matchedItems.length;
-      results.push({ project: p, matchedItems });
+      results.push({ project: p, matchedItems, matchedPersonnel });
     } else {
-      results.push({ project: p, matchedItems: [] });
+      results.push({ project: p, matchedItems: [], matchedPersonnel });
     }
   }
 

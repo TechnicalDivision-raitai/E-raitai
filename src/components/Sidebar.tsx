@@ -19,7 +19,8 @@ import {
   CalendarClock,
   Layers,
   MapPin,
-  Wrench
+  Wrench,
+  Route
 } from 'lucide-react';
 import { UserProfile, Project } from '../types/project';
 import { isProjectCompletedOrDisbursed, isProjectInMyInbox } from '../utils/thaiDate';
@@ -38,6 +39,7 @@ interface SidebarProps {
   selectedCategory?: string;
   pendingSarabanCount?: number;
   openRepairCount?: number;
+  localRoadsCount?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -64,6 +66,63 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const budgetCategories = Array.from(new Set(projects.map(p => p.budgetCategory).filter(Boolean)))
     .sort((a, b) => a.localeCompare(b, 'th'));
+
+  const getSidebarCategoryTheme = (category?: string): { iconColor: string; activeClass: string } => {
+    const normalized = (category || '').trim();
+    if (normalized.includes('งบประมาณรายจ่าย') || normalized.includes('ข้อบัญญัติ')) {
+      return {
+        iconColor: 'text-sky-300',
+        activeClass: 'bg-sky-500/20 text-white font-bold border border-sky-300/90 shadow-sm ring-2 ring-sky-400/35'
+      };
+    }
+    if (normalized.includes('เงินสะสม')) {
+      return {
+        iconColor: 'text-amber-300',
+        activeClass: 'bg-amber-500/20 text-white font-bold border border-amber-300/90 shadow-sm ring-2 ring-amber-400/35'
+      };
+    }
+    if (normalized.includes('อุดหนุนเฉพาะกิจ') || normalized.includes('เฉพาะกิจ')) {
+      return {
+        iconColor: 'text-violet-300',
+        activeClass: 'bg-violet-500/20 text-white font-bold border border-violet-300/90 shadow-sm ring-2 ring-violet-400/35'
+      };
+    }
+    if (normalized.includes('อุดหนุนทั่วไป') || normalized.includes('อุดหนุน')) {
+      return {
+        iconColor: 'text-teal-300',
+        activeClass: 'bg-teal-500/20 text-white font-bold border border-teal-300/90 shadow-sm ring-2 ring-teal-400/35'
+      };
+    }
+    if (!normalized) {
+      return {
+        iconColor: 'text-slate-300',
+        activeClass: 'bg-slate-500/20 text-white font-bold border border-slate-300/80 shadow-sm ring-2 ring-slate-400/30'
+      };
+    }
+    const fallbackPalettes = [
+      {
+        iconColor: 'text-indigo-300',
+        activeClass: 'bg-indigo-500/20 text-white font-bold border border-indigo-300/90 shadow-sm ring-2 ring-indigo-400/35'
+      },
+      {
+        iconColor: 'text-rose-300',
+        activeClass: 'bg-rose-500/20 text-white font-bold border border-rose-300/90 shadow-sm ring-2 ring-rose-400/35'
+      },
+      {
+        iconColor: 'text-cyan-300',
+        activeClass: 'bg-cyan-500/20 text-white font-bold border border-cyan-300/90 shadow-sm ring-2 ring-cyan-400/35'
+      },
+      {
+        iconColor: 'text-orange-300',
+        activeClass: 'bg-orange-500/20 text-white font-bold border border-orange-300/90 shadow-sm ring-2 ring-orange-400/35'
+      }
+    ];
+    let hash = 0;
+    for (let i = 0; i < normalized.length; i += 1) {
+      hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
+    }
+    return fallbackPalettes[hash % fallbackPalettes.length];
+  };
 
   return (
     <>
@@ -103,23 +162,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* User Info Badge */}
-        <div className="p-3 mx-3 my-2.5 bg-white/10 backdrop-blur-xs rounded-xl border border-white/15 flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center font-bold text-sm text-white ring-2 ring-white/20 shrink-0">
-            {currentUser.displayName.charAt(0)}
-          </div>
-          <div className="overflow-hidden">
-            <div className="text-sm font-medium text-white truncate">
-              {currentUser.displayName}
-            </div>
-            <div className="text-xs text-emerald-200 truncate">
-              สถานะ: {currentUser.role === 'admin' ? 'ผู้ดูแลระบบ (Admin)' : 'เจ้าหน้าที่ (Staff)'}
-            </div>
-          </div>
-        </div>
-
         {/* Navigation Links */}
-        <nav className="flex-1 px-3 space-y-1 overflow-y-auto py-1 text-sm custom-sidebar-scroll scroll-smooth">
+        <nav className="flex-1 px-3 space-y-1 overflow-y-auto py-2.5 text-sm custom-sidebar-scroll scroll-smooth">
           {/* 1. สรุปผลงานโครงการ (Dashboard) */}
           <button
             onClick={() => {
@@ -240,6 +284,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="space-y-1 pl-2">
               {budgetCategories.map(cat => {
                 const isSelected = currentTab === 'projects' && selectedCategory === cat;
+                const theme = getSidebarCategoryTheme(cat);
 
                 return (
                   <button
@@ -252,11 +297,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs transition cursor-pointer ${
                       isSelected
-                        ? 'bg-white/15 text-white font-bold border border-emerald-300/75 shadow-sm ring-2 ring-emerald-300/25'
+                        ? theme.activeClass
                         : 'text-emerald-100/80 hover:bg-white/10 hover:text-white border border-transparent font-medium'
                     }`}
                   >
-                    <Layers className={`w-4 h-4 shrink-0 ${isSelected ? 'text-emerald-200' : 'text-emerald-300/70'}`} />
+                    <Layers className={`w-4 h-4 shrink-0 ${theme.iconColor}`} />
                     <span className="flex-1 text-left truncate" title={cat}>
                       {cat}
                     </span>
@@ -285,6 +330,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <MapPin className="w-4 h-4 text-teal-200 shrink-0" />
             <span className="flex-1 text-left">แผนที่สายทาง</span>
+          </button>
+
+          {/* ทะเบียนถนน / ทางหลวงท้องถิ่น */}
+          <button
+            onClick={() => {
+              setCurrentTab('local_roads');
+              setIsMobileOpen(false);
+            }}
+            className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl font-medium transition ${
+              currentTab === 'local_roads'
+                ? 'bg-gradient-to-r from-emerald-500/95 to-teal-500/90 text-white shadow-md shadow-emerald-950/30 ring-1 ring-white/20'
+                : 'text-emerald-100/85 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Route className="w-4 h-4 text-sky-300 shrink-0" />
+            <span className="flex-1 text-left truncate">ทะเบียนถนนท้องถิ่น</span>
           </button>
 
           {/* คำร้อง/งานซ่อมแซม (รับเรื่องร้องทุกข์ถนนและติดตามการแก้ไข) */}

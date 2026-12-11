@@ -3,10 +3,6 @@ import {
   extractGoogleDriveFileId,
   trashFileInGoogleDrive
 } from '../services/googleSync';
-import {
-  LATEST_FULL_GAS_CODE,
-  LATEST_GAS_VERSION
-} from '../data/appsScriptCode';
 
 function escapeHtml(raw?: string): string {
   return String(raw || '')
@@ -17,66 +13,8 @@ function escapeHtml(raw?: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export async function showDriveGasScriptModal(): Promise<void> {
-  const escapedSnippet = escapeHtml(LATEST_FULL_GAS_CODE);
-
-  await Swal.fire({
-    title: `โค้ด Google Apps Script ฉบับเต็ม (${LATEST_GAS_VERSION})`,
-    width: 820,
-    html: `
-      <div class="text-left space-y-3 text-xs text-slate-700">
-        <ol class="list-decimal list-inside space-y-1 bg-sky-50 border border-sky-200 rounded-xl p-3 text-slate-700">
-          <li>เปิดไฟล์ <code class="font-mono bg-white px-1 rounded border border-sky-200">Code.gs</code> ใน Google Apps Script เดิมของระบบ</li>
-          <li><strong>คัดลอกโค้ดทั้งหมดวางทับของเดิมได้เลย</strong> (รวมฟังก์ชันโครงการ คำร้อง สารบรรณ สร้างโฟลเดอร์ตามรหัสโครงการ และย้ายลงถังขยะครบถ้วน)</li>
-          <li>กด <strong>Deploy &rarr; Manage deployments &rarr; แก้ไข &rarr; Version: New version &rarr; Deploy</strong></li>
-        </ol>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-bold text-slate-800">โค้ด Code.gs (${LATEST_GAS_VERSION})</span>
-          <div class="flex items-center gap-2">
-            <button type="button" id="download-drive-gas-btn" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer">
-              ดาวน์โหลดไฟล์โค้ด
-            </button>
-            <button type="button" id="copy-drive-gas-btn" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer">
-              คัดลอกโค้ดทั้งหมด
-            </button>
-          </div>
-        </div>
-        <pre class="bg-slate-900 text-slate-100 rounded-xl p-3 text-[11px] leading-relaxed overflow-auto max-h-72 font-mono whitespace-pre">${escapedSnippet}</pre>
-      </div>
-    `,
-    confirmButtonText: 'ปิดหน้าต่าง',
-    confirmButtonColor: '#047857',
-    didOpen: () => {
-      const copyBtn = document.getElementById('copy-drive-gas-btn');
-      if (copyBtn) {
-        copyBtn.addEventListener('click', async () => {
-          try {
-            await navigator.clipboard.writeText(LATEST_FULL_GAS_CODE);
-            copyBtn.textContent = 'คัดลอกเรียบร้อยแล้ว';
-            setTimeout(() => {
-              copyBtn.textContent = 'คัดลอกโค้ดทั้งหมด';
-            }, 1800);
-          } catch {
-            copyBtn.textContent = 'กรุณาคลุมดำและกด Ctrl+C';
-          }
-        });
-      }
-      const dlBtn = document.getElementById('download-drive-gas-btn');
-      if (dlBtn) {
-        dlBtn.addEventListener('click', () => {
-          const blob = new Blob([LATEST_FULL_GAS_CODE], { type: 'text/plain;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `Code_${LATEST_GAS_VERSION}.gs.txt`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        });
-      }
-    }
-  });
+export function navigateToManualGasSection(): void {
+  window.dispatchEvent(new CustomEvent('raitai:navigate-tab', { detail: 'manual' }));
 }
 
 export interface ConfirmTrashDriveOptions {
@@ -192,12 +130,12 @@ export async function confirmAndTrashDriveAttachment(
       html: `
         <div class="text-xs text-slate-700 space-y-2 text-left">
           <p>Google Apps Script เวอร์ชันที่ใช้งานอยู่ยังไม่มีฟังก์ชัน <code class="font-mono bg-slate-100 px-1 rounded">trashFile</code> สำหรับสั่งย้ายไฟล์ไปถังขยะใน Google Drive</p>
-          <p class="text-slate-500">คุณสามารถเปิดดูและคัดลอกโค้ดไปวางเพิ่มใน <code class="font-mono">Code.gs</code> แล้ว Deploy เวอร์ชันใหม่ได้ทันที</p>
+          <p class="text-slate-500">สามารถคัดลอกโค้ด <code class="font-mono">Code.gs</code> เวอร์ชันล่าสุดได้จากหน้า <strong>คู่มือ &amp; สรุปผลงาน</strong> แล้ว Deploy เวอร์ชันใหม่</p>
         </div>
       `,
       showCancelButton: true,
       showDenyButton: true,
-      confirmButtonText: 'ดูโค้ด Code.gs สำหรับติดตั้ง',
+      confirmButtonText: 'ไปหน้าคู่มือเพื่อดูโค้ดล่าสุด',
       denyButtonText: 'ลบเฉพาะในหน้าเว็บไปก่อน',
       cancelButtonText: 'ปิด',
       confirmButtonColor: '#0284c7',
@@ -205,7 +143,7 @@ export async function confirmAndTrashDriveAttachment(
     });
 
     if (scriptChoice.isConfirmed) {
-      await showDriveGasScriptModal();
+      navigateToManualGasSection();
     } else if (scriptChoice.isDenied) {
       await onRemoveFromState();
     }

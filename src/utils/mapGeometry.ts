@@ -1,4 +1,4 @@
-import { ProjectArchiveRecord, ProjectCoordinatePoint, ProjectStatus } from '../types/project';
+import { LocalRoadRecord, ProjectArchiveRecord, ProjectCoordinatePoint, ProjectStatus } from '../types/project';
 
 // พิกัดกลางพื้นที่ อบต.ไร่ใต้ จ.อุบลราชธานี
 export const RAI_TAI_DEFAULT_CENTER: [number, number] = [15.2448, 105.2215];
@@ -35,6 +35,20 @@ export function getProjectRouteCoords(rec?: ProjectArchiveRecord): [number, numb
   return [];
 }
 
+export function getLocalRoadRouteCoords(road?: LocalRoadRecord): [number, number][] {
+  if (!road) return [];
+  if (Array.isArray(road.routePath) && road.routePath.length >= 2) {
+    const valid = road.routePath.filter(
+      p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])
+    );
+    if (valid.length >= 2) return valid;
+  }
+  const start = parseNumericLatLng(road.startLat, road.startLng);
+  const end = parseNumericLatLng(road.endLat, road.endLng);
+  if (start && end) return [start, end];
+  return [];
+}
+
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
@@ -63,19 +77,77 @@ export function formatDistanceThai(meters: number): string {
   return `${(meters / 1000).toFixed(2)} กม.`;
 }
 
+function perpendicularDistanceMeters(
+  p: [number, number],
+  a: [number, number],
+  b: [number, number]
+): number {
+  const refLat = ((a[0] + b[0]) / 2) * (Math.PI / 180);
+  const mLat = 111320;
+  const mLng = 111320 * Math.cos(refLat);
+
+  const px = (p[1] - a[1]) * mLng;
+  const py = (p[0] - a[0]) * mLat;
+  const bx = (b[1] - a[1]) * mLng;
+  const by = (b[0] - a[0]) * mLat;
+
+  const lenSq = bx * bx + by * by;
+  if (lenSq === 0) {
+    return Math.hypot(px, py);
+  }
+  const t = Math.max(0, Math.min(1, (px * bx + py * by) / lenSq));
+  const projX = t * bx;
+  const projY = t * by;
+  return Math.hypot(px - projX, py - projY);
+}
+
 /**
- * Fetches road geometry between start & end using free public OSRM API.
- * Used ONLY on-demand when editing coordinates, then saved into projectRecord.routePath
- * so viewing the map later stays instant with zero API calls.
+ * Douglas-Peucker simplification in meters so auto-snapped routes keep true curves
+ * while having clean, manageable vertex handles for drag-editing.
  */
-export async function fetchOsrmRoadRoute(
-  start: [number, number],
-  end: [number, number]
+export function simplifyRoutePolyline(
+  coords: [number, number][],
+  toleranceMeters: number = 5
+): [number, number][] {
+  if (!coords || coords.length <= 2) return coords;
+
+  let maxDist = 0;
+  let splitIdx = 0;
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+
+  for (let i = 1; i < coords.length - 1; i += 1) {
+    const dist = perpendicularDistanceMeters(coords[i], first, last);
+    if (dist > maxDist) {
+      maxDist = dist;
+      splitIdx = i;
+    }
+  }
+
+  if (maxDist > toleranceMeters && splitIdx > 0) {
+    const left = simplifyRoutePolyline(coords.slice(0, splitIdx + 1), toleranceMeters);
+    const right = simplifyRoutePolyline(coords.slice(splitIdx), toleranceMeters);
+    return [...left.slice(0, -1), ...right];
+  }
+
+  return [first, last];
+}
+
+/**
+ * Fetches road geometry through an ordered list of waypoints [start, ...viaPoints, end]
+ * using free public OSRM API. Uses full-resolution geometry simplified gently (5m)
+ * so curves stay accurate and draggable handles remain crisp.
+ */
+export async function fetchOsrmRouteWithViaPoints(
+  waypoints: [number, number][],
+  options?: { simplifyToleranceMeters?: number }
 ): Promise<{ coords: [number, number][]; distanceMeters: number } | null> {
+  if (!Array.isArray(waypoints) || waypoints.length < 2) return null;
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${start[1]},${start[0]};${end[1]},${end[0]}?overview=simplified&geometries=geojson`;
+    const coordParam = waypoints.map(pt => `${pt[1]},${pt[0]}`).join(';');
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordParam}?overview=full&geometries=geojson`;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 9000);
     const res = await fetch(url, { signal: controller.signal });
     window.clearTimeout(timeoutId);
 
@@ -85,15 +157,20 @@ export async function fetchOsrmRoadRoute(
     const rawCoords: unknown = route?.geometry?.coordinates;
     if (!Array.isArray(rawCoords) || rawCoords.length < 2) return null;
 
-    const coords: [number, number][] = rawCoords
+    const rawMapped: [number, number][] = rawCoords
       .filter((pt): pt is [number, number] => Array.isArray(pt) && pt.length >= 2)
       .map(pt => [roundCoord(Number(pt[1])), roundCoord(Number(pt[0]))]);
 
-    if (coords.length < 2) return null;
+    if (rawMapped.length < 2) return null;
 
-    // Ensure exact start/end anchors
-    coords[0] = [roundCoord(start[0]), roundCoord(start[1])];
-    coords[coords.length - 1] = [roundCoord(end[0]), roundCoord(end[1])];
+    const first = waypoints[0];
+    const last = waypoints[waypoints.length - 1];
+    rawMapped[0] = [roundCoord(first[0]), roundCoord(first[1])];
+    rawMapped[rawMapped.length - 1] = [roundCoord(last[0]), roundCoord(last[1])];
+
+    const tolerance = options?.simplifyToleranceMeters ?? 5;
+    const coords =
+      tolerance > 0 ? simplifyRoutePolyline(rawMapped, tolerance) : rawMapped;
 
     const distanceMeters =
       typeof route.distance === 'number' && route.distance > 0
@@ -104,6 +181,17 @@ export async function fetchOsrmRoadRoute(
   } catch {
     return null;
   }
+}
+
+/**
+ * Fetches road geometry between start & end using free public OSRM API.
+ */
+export async function fetchOsrmRoadRoute(
+  start: [number, number],
+  end: [number, number],
+  options?: { simplifyToleranceMeters?: number }
+): Promise<{ coords: [number, number][]; distanceMeters: number } | null> {
+  return fetchOsrmRouteWithViaPoints([start, end], options);
 }
 
 export function getStatusMapVisual(status: ProjectStatus): {

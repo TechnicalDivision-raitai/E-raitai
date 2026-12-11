@@ -1,5 +1,6 @@
-import { Project, RepairRequest, UserProfile } from '../types/project';
+import { LocalRoadRecord, Project, RepairRequest, UserProfile } from '../types/project';
 import { CURRENT_USER, INITIAL_PROJECTS } from '../data/mockData';
+import { DEFAULT_LOCAL_ROADS } from '../data/defaultLocalRoads';
 
 import {
   DEFAULT_GOOGLE_SCRIPT_URL,
@@ -17,6 +18,7 @@ export const ADMIN_PASSWORD = '12345';
 const STORAGE_KEY = 'raitai_engineering_projects_v5';
 const USER_KEY = 'raitai_engineering_user_v5';
 const REPAIR_STORAGE_KEY = 'raitai_engineering_repair_requests_v1';
+const LOCAL_ROADS_STORAGE_KEY = 'raitai_engineering_local_roads_v1';
 
 export const INITIAL_REPAIR_REQUESTS: RepairRequest[] = [
   {
@@ -135,6 +137,37 @@ export function saveStoredRepairRequests(items: RepairRequest[]): void {
   } catch (e) {
     console.error('Failed to save repair requests to storage', e);
   }
+}
+
+export function getStoredLocalRoads(): LocalRoadRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_ROADS_STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(LOCAL_ROADS_STORAGE_KEY, JSON.stringify(DEFAULT_LOCAL_ROADS));
+      return DEFAULT_LOCAL_ROADS;
+    }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    return DEFAULT_LOCAL_ROADS;
+  } catch (e) {
+    console.error('Failed to load local roads from storage', e);
+    return DEFAULT_LOCAL_ROADS;
+  }
+}
+
+export function saveStoredLocalRoads(roads: LocalRoadRecord[]): void {
+  try {
+    localStorage.setItem(LOCAL_ROADS_STORAGE_KEY, JSON.stringify(roads));
+  } catch (e) {
+    console.error('Failed to save local roads to storage', e);
+  }
+}
+
+export function resetToDefaultLocalRoads(): LocalRoadRecord[] {
+  localStorage.setItem(LOCAL_ROADS_STORAGE_KEY, JSON.stringify(DEFAULT_LOCAL_ROADS));
+  return DEFAULT_LOCAL_ROADS;
 }
 
 const SESSION_USER_KEY = 'raitai_engineering_session_user';

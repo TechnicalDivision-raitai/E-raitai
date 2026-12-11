@@ -21,8 +21,10 @@ import { MyInboxView } from './components/MyInboxView';
 import { VouchersSummaryView } from './components/VouchersSummaryView';
 import { ProjectRecordsView } from './components/ProjectRecordsView';
 import { RepairRequestsView } from './components/RepairRequestsView';
+import { LocalRoadsView } from './components/LocalRoadsView';
 import { ProjectCodeRenumberModal } from './components/ProjectCodeRenumberModal';
 import {
+  LocalRoadRecord,
   Project,
   ProjectArchiveRecord,
   ProjectFilter,
@@ -40,13 +42,17 @@ import {
   saveStoredUser,
   clearStoredUser,
   getStoredRepairRequests,
-  saveStoredRepairRequests
+  saveStoredRepairRequests,
+  getStoredLocalRoads,
+  saveStoredLocalRoads
 } from './services/storage';
 import {
   fetchProjectsFromGoogleSheet,
   syncProjectsToGoogleSheet,
   fetchRepairRequestsFromGoogleSheet,
   syncRepairRequestsToGoogleSheet,
+  fetchLocalRoadsFromGoogleSheet,
+  syncLocalRoadsToGoogleSheet,
   fetchSarabanQueue,
   resolveSarabanQueue,
   deleteSarabanQueue
@@ -60,6 +66,7 @@ import {
   formatThaiDateTime
 } from './utils/thaiDate';
 import { enrichProjectsWithKnownDirectory } from './utils/projectEnrichment';
+import { mergePersonnelNamesInProjects } from './utils/personnelMerge';
 import {
   findAllCodeGapGroups,
   ProjectCodeGapGroup,
@@ -81,6 +88,7 @@ const ALLOWED_TABS = new Set([
   'timeline',
   'reports',
   'project_records',
+  'local_roads',
   'repair_requests',
   'excel_import',
   'manual'
@@ -96,6 +104,9 @@ export default function App() {
   const [repairRequests, setRepairRequests] = useState<RepairRequest[]>(() =>
     getStoredRepairRequests()
   );
+  const [localRoads, setLocalRoads] = useState<LocalRoadRecord[]>(() => getStoredLocalRoads());
+  const [focusedLocalRoadId, setFocusedLocalRoadId] = useState<string | null>(null);
+  const [compareLocalRoadPair, setCompareLocalRoadPair] = useState<[string, string] | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getStoredUser());
   const [currentTab, setCurrentTab] = useState<string>(() => {
     try {
@@ -188,6 +199,11 @@ export default function App() {
   const [repairSyncError, setRepairSyncError] = useState<string | null>(null);
   const [repairSyncing, setRepairSyncing] = useState<boolean>(false);
 
+  // Local Roads Cloud Sync State
+  const [localRoadNeedsScriptUpdate, setLocalRoadNeedsScriptUpdate] = useState<boolean>(false);
+  const [localRoadSyncError, setLocalRoadSyncError] = useState<string | null>(null);
+  const [localRoadSyncing, setLocalRoadSyncing] = useState<boolean>(false);
+
   // Persist current view state across browser reloads
   useEffect(() => {
     try {
@@ -240,6 +256,48 @@ export default function App() {
       setToast(null);
     }, 4000);
   };
+
+  const openManualGasSection = () => {
+    if (currentUser?.role !== 'admin') {
+      Swal.fire(
+        'เฉพาะผู้ดูแลระบบ',
+        'หน้าคู่มือและโค้ด Google Apps Script สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin)',
+        'info'
+      );
+      return;
+    }
+    setCurrentTab('manual');
+    window.setTimeout(() => {
+      document.getElementById('gas-code-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  };
+
+  useEffect(() => {
+    const handleNavigateTab = (event: Event) => {
+      const targetTab = (event as CustomEvent<string>).detail;
+      if (targetTab === 'manual') {
+        if (currentUser?.role !== 'admin') {
+          Swal.fire(
+            'เฉพาะผู้ดูแลระบบ',
+            'หน้าคู่มือและโค้ด Google Apps Script สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin)',
+            'info'
+          );
+          return;
+        }
+        setSelectedProjectForDetail(null);
+        setSelectedProjectForAttachments(null);
+        setCurrentTab('manual');
+        window.setTimeout(() => {
+          document.getElementById('gas-code-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      } else if (targetTab && ALLOWED_TABS.has(targetTab)) {
+        setCurrentTab(targetTab);
+      }
+    };
+
+    window.addEventListener('raitai:navigate-tab', handleNavigateTab);
+    return () => window.removeEventListener('raitai:navigate-tab', handleNavigateTab);
+  }, [currentUser?.role]);
 
   const loadSarabanQueue = async (silent = false) => {
     if (!silent) setSarabanQueueLoading(true);
@@ -309,6 +367,48 @@ export default function App() {
     }
   };
 
+  const loadLocalRoadsFromCloud = async (options?: {
+    pushLocalIfNewSheet?: boolean;
+    silent?: boolean;
+  }) => {
+    const pushLocalIfNewSheet = options?.pushLocalIfNewSheet ?? true;
+    const silent = options?.silent ?? true;
+    setLocalRoadSyncing(true);
+    try {
+      const res = await fetchLocalRoadsFromGoogleSheet();
+      if (res.success && Array.isArray(res.localRoads)) {
+        setLocalRoadNeedsScriptUpdate(false);
+        setLocalRoadSyncError(null);
+
+        if (res.localRoads.length > 0) {
+          setLocalRoads(res.localRoads);
+          saveStoredLocalRoads(res.localRoads);
+          if (!silent) {
+            showToast(`ดึงข้อมูลทะเบียนถนนท้องถิ่นจาก Google Sheet สำเร็จ (${res.localRoads.length} สายทาง)`, 'success');
+          }
+        } else if (!res.sheetExists) {
+          const localItems = getStoredLocalRoads();
+          const activeUser = getStoredUser();
+          if (pushLocalIfNewSheet && localItems.length > 0 && activeUser?.role === 'admin') {
+            const pushRes = await syncLocalRoadsToGoogleSheet(localItems);
+            if (pushRes.success && !silent) {
+              showToast(`สำรองข้อมูลทะเบียนถนนท้องถิ่นขึ้น Google Sheet สำเร็จ (${localItems.length} สายทาง)`, 'success');
+            }
+          }
+        }
+      } else if (res.needsScriptUpdate) {
+        setLocalRoadNeedsScriptUpdate(true);
+        setLocalRoadSyncError(res.error || null);
+      } else {
+        setLocalRoadSyncError(res.error || 'ไม่สามารถดึงข้อมูลทะเบียนถนนท้องถิ่นจาก Google Sheet ได้');
+      }
+    } catch {
+      setLocalRoadSyncError('เกิดข้อผิดพลาดในการซิงค์ข้อมูลทะเบียนถนนท้องถิ่น');
+    } finally {
+      setLocalRoadSyncing(false);
+    }
+  };
+
   // 1. Auto-pull projects from Google Sheet on app initial load
   useEffect(() => {
     let isMounted = true;
@@ -369,6 +469,7 @@ export default function App() {
     loadFromCloudSheet();
     loadSarabanQueue(false);
     loadRepairRequestsFromCloud({ pushLocalIfNewSheet: true, silent: true });
+    loadLocalRoadsFromCloud({ pushLocalIfNewSheet: true, silent: true });
     return () => {
       isMounted = false;
     };
@@ -381,7 +482,8 @@ export default function App() {
       const [res] = await Promise.all([
         fetchProjectsFromGoogleSheet(),
         loadSarabanQueue(false),
-        loadRepairRequestsFromCloud({ pushLocalIfNewSheet: true, silent: true })
+        loadRepairRequestsFromCloud({ pushLocalIfNewSheet: true, silent: true }),
+        loadLocalRoadsFromCloud({ pushLocalIfNewSheet: true, silent: true })
       ]);
       if (res.success) {
         if (Array.isArray(res.projects) && res.projects.length > 0) {
@@ -798,6 +900,28 @@ export default function App() {
     });
   };
 
+  const handleMergePersonnelNames = (
+    sourceRawNames: string[],
+    targetStandardName: string
+  ): { updatedProjectsCount: number; updatedFieldsCount: number } => {
+    if (currentUser?.role !== 'admin') {
+      Swal.fire('ไม่อนุญาต', 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถปรับชื่อมาตรฐานทั้งระบบได้', 'warning');
+      return { updatedProjectsCount: 0, updatedFieldsCount: 0 };
+    }
+    const result = mergePersonnelNamesInProjects(projects, sourceRawNames, targetStandardName);
+    if (result.updatedProjectsCount > 0) {
+      updateProjects(result.projects);
+      setSelectedProjectForDetail(prev => {
+        if (!prev) return null;
+        return result.projects.find(p => p.id === prev.id) || prev;
+      });
+    }
+    return {
+      updatedProjectsCount: result.updatedProjectsCount,
+      updatedFieldsCount: result.updatedFieldsCount
+    };
+  };
+
   // Manual 1-click trigger to propagate newly entered positions / contractor details to matching blank projects
   const handleEnrichKnownData = () => {
     if (currentUser?.role !== 'admin') {
@@ -908,7 +1032,7 @@ export default function App() {
           setRepairSyncError(res.error || null);
           setSyncStatus('error');
           showToast(
-            'บันทึกในเครื่องแล้ว แต่ยังไม่ได้ซิงค์ข้ามอุปกรณ์ — กรุณาอัปเดตโค้ด Apps Script ในหน้าคำร้องซ่อมแซม',
+            'บันทึกในเครื่องแล้ว แต่ยังไม่ได้ซิงค์ข้ามอุปกรณ์ — กรุณาอัปเดตโค้ด Apps Script ในหน้าคู่มือ & สรุปผลงาน',
             'error'
           );
         } else {
@@ -942,7 +1066,7 @@ export default function App() {
         setRepairNeedsScriptUpdate(true);
         setRepairSyncError(res.error || null);
         setSyncStatus('error');
-        showToast('ยังตรวจไม่พบฟังก์ชัน syncRepairRequests ใน Google Apps Script กรุณา Deploy เวอร์ชันใหม่ก่อน', 'error');
+        showToast('ยังตรวจไม่พบฟังก์ชัน syncRepairRequests ใน Google Apps Script กรุณาอัปเดตโค้ดจากหน้าคู่มือ & สรุปผลงาน', 'error');
       } else {
         setRepairSyncError(res.error || 'ไม่สามารถซิงค์ขึ้น Google Sheet ได้');
         setSyncStatus('error');
@@ -1012,6 +1136,136 @@ export default function App() {
     [repairRequests]
   );
 
+  // Local Roads Cloud Sync + CRUD Handlers
+  const updateLocalRoads = (
+    nextItems: LocalRoadRecord[],
+    successMessage?: string,
+    toastType: 'success' | 'info' = 'success'
+  ) => {
+    setLocalRoads(nextItems);
+    saveStoredLocalRoads(nextItems);
+
+    setSyncStatus('syncing');
+    setLocalRoadSyncing(true);
+    syncLocalRoadsToGoogleSheet(nextItems)
+      .then(res => {
+        if (res.success) {
+          setLocalRoadNeedsScriptUpdate(false);
+          setLocalRoadSyncError(null);
+          setSyncStatus('synced');
+          if (successMessage) {
+            showToast(`${successMessage} (สำรองขึ้น Google Sheet แล้ว)`, toastType);
+          }
+        } else if (res.needsScriptUpdate) {
+          setLocalRoadNeedsScriptUpdate(true);
+          setLocalRoadSyncError(res.error || null);
+          setSyncStatus('error');
+          if (successMessage) {
+            showToast(`${successMessage} (บันทึกในเครื่องแล้ว รออัปเดต Apps Script)`, 'info');
+          }
+        } else {
+          setLocalRoadSyncError(res.error || 'ซิงค์ทะเบียนถนนท้องถิ่นขึ้น Google Sheet ไม่สำเร็จ');
+          setSyncStatus('error');
+          showToast(res.error || 'บันทึกในเครื่องแล้ว แต่ซิงค์ขึ้น Google Sheet ไม่สำเร็จ', 'error');
+        }
+      })
+      .catch(() => {
+        setLocalRoadSyncError('เกิดข้อผิดพลาดเครือข่ายขณะซิงค์ทะเบียนถนนท้องถิ่น');
+        setSyncStatus('error');
+        showToast('บันทึกในเครื่องแล้ว แต่ไม่สามารถเชื่อมต่อ Google Sheet ได้', 'error');
+      })
+      .finally(() => {
+        setLocalRoadSyncing(false);
+      });
+  };
+
+  const handlePushLocalRoadsToCloud = async () => {
+    if (currentUser?.role !== 'admin') return;
+    setSyncStatus('syncing');
+    setLocalRoadSyncing(true);
+    try {
+      const res = await syncLocalRoadsToGoogleSheet(localRoads);
+      if (res.success) {
+        setLocalRoadNeedsScriptUpdate(false);
+        setLocalRoadSyncError(null);
+        setSyncStatus('synced');
+        showToast(`สำรองข้อมูลทะเบียนถนนท้องถิ่นขึ้น Google Sheet สำเร็จ (${localRoads.length} สายทาง)`, 'success');
+      } else if (res.needsScriptUpdate) {
+        setLocalRoadNeedsScriptUpdate(true);
+        setLocalRoadSyncError(res.error || null);
+        setSyncStatus('error');
+        showToast('ยังตรวจไม่พบฟังก์ชัน syncLocalRoads ใน Google Apps Script กรุณาอัปเดตโค้ดล่าสุดจากหน้าคู่มือ & สรุปผลงาน', 'error');
+      } else {
+        setLocalRoadSyncError(res.error || 'ไม่สามารถซิงค์ขึ้น Google Sheet ได้');
+        setSyncStatus('error');
+        showToast(res.error || 'ไม่สามารถซิงค์ขึ้น Google Sheet ได้', 'error');
+      }
+    } catch {
+      setLocalRoadSyncError('เกิดข้อผิดพลาดในการเชื่อมต่อ Google Sheet');
+      setSyncStatus('error');
+      showToast('เกิดข้อผิดพลาดในการเชื่อมต่อ Google Sheet', 'error');
+    } finally {
+      setLocalRoadSyncing(false);
+    }
+  };
+
+  const handleSaveLocalRoad = (road: LocalRoadRecord) => {
+    if (currentUser?.role !== 'admin') {
+      Swal.fire('ไม่อนุญาต', 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถแก้ไขข้อมูลสายทางได้', 'warning');
+      return;
+    }
+    const exists = localRoads.some(item => item.id === road.id);
+    const next = exists
+      ? localRoads.map(item => (item.id === road.id ? road : item))
+      : [...localRoads, road];
+    updateLocalRoads(
+      next,
+      `บันทึกสายทาง ${road.highwayCode || road.roadName || `#${road.sequenceNo}`} เรียบร้อยแล้ว`,
+      'success'
+    );
+  };
+
+  const handleBatchUpdateLocalRoads = (updatedRoads: LocalRoadRecord[], message?: string) => {
+    if (currentUser?.role !== 'admin' || updatedRoads.length === 0) return;
+    const updatedMap = new Map(updatedRoads.map(r => [r.id, r]));
+    const next = localRoads.map(item => updatedMap.get(item.id) || item);
+    updateLocalRoads(
+      next,
+      message || `อัปเดตแนวถนน ${updatedRoads.length} สายทางเรียบร้อยแล้ว`,
+      'success'
+    );
+  };
+
+  const handleDeleteLocalRoad = (id: string) => {
+    if (currentUser?.role !== 'admin') {
+      Swal.fire('ไม่อนุญาต', 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถลบข้อมูลสายทางได้', 'warning');
+      return;
+    }
+    const next = localRoads.filter(item => item.id !== id);
+    updateLocalRoads(next, 'ลบข้อมูลสายทางเรียบร้อยแล้ว', 'info');
+  };
+
+  const handleImportLocalRoads = (imported: LocalRoadRecord[]) => {
+    if (currentUser?.role !== 'admin') return;
+    const byId = new Map(localRoads.map(r => [r.id, r]));
+    const bySeq = new Map(localRoads.map(r => [r.sequenceNo, r]));
+    const mergedMap = new Map(localRoads.map(r => [r.id, r]));
+
+    imported.forEach(imp => {
+      const existing = byId.get(imp.id) || bySeq.get(imp.sequenceNo);
+      const targetId = existing?.id || imp.id;
+      mergedMap.set(targetId, {
+        ...imp,
+        id: targetId,
+        routePath: imp.routePath || existing?.routePath,
+        createdAt: existing?.createdAt || imp.createdAt
+      });
+    });
+
+    const merged = Array.from(mergedMap.values()).sort((a, b) => a.sequenceNo - b.sequenceNo);
+    updateLocalRoads(merged, `นำเข้าและอัปเดตข้อมูลสายทาง ${imported.length} รายการ`, 'success');
+  };
+
   const currentCategoryTitle = filter.category && filter.category !== 'all' ? filter.category : 'ทะเบียนโครงการทั้งหมด';
 
   const pageTitles: Record<string, string> = {
@@ -1023,6 +1277,7 @@ export default function App() {
     timeline: 'ติดตามสถานะโครงการ',
     reports: 'รายงาน & สถิติโครงการ',
     project_records: 'แผนที่สายทาง',
+    local_roads: 'ทะเบียนถนน / ทางหลวงท้องถิ่น',
     repair_requests: 'คำร้อง/งานซ่อมแซม',
     excel_import: 'นำเข้าข้อมูล Excel',
     manual: 'คู่มือ & สรุปผลงาน'
@@ -1093,6 +1348,7 @@ export default function App() {
         }}
         pendingSarabanCount={sarabanQueueItems.filter(i => i.queueStatus === 'pending').length}
         openRepairCount={openRepairCount}
+        localRoadsCount={localRoads.length}
       />
 
       {/* Main Content Area */}
@@ -1184,6 +1440,7 @@ export default function App() {
               onApproveSarabanItem={handleApproveSarabanItem}
               onRejectSarabanItem={handleRejectSarabanItem}
               onDeleteSarabanItem={handleDeleteSarabanItem}
+              onOpenManual={openManualGasSection}
             />
           )}
 
@@ -1213,6 +1470,7 @@ export default function App() {
               fillableCount={enrichmentPreview.stats.updatedProjectsCount}
               onOpenRenumberModal={() => setIsRenumberModalOpen(true)}
               codeGapCount={totalCodeGapCount}
+              onMergePersonnelNames={currentUser.role === 'admin' ? handleMergePersonnelNames : undefined}
             />
           )}
 
@@ -1238,6 +1496,7 @@ export default function App() {
                 setProjectToEdit(null);
                 setIsProjectModalOpen(true);
               }}
+              onMergePersonnelNames={currentUser.role === 'admin' ? handleMergePersonnelNames : undefined}
             />
           )}
 
@@ -1278,15 +1537,51 @@ export default function App() {
             <ProjectRecordsView
               projects={projects}
               repairRequests={repairRequests}
+              localRoads={localRoads}
+              focusedLocalRoadId={focusedLocalRoadId}
+              onClearFocusedLocalRoad={() => setFocusedLocalRoadId(null)}
+              compareLocalRoadPair={compareLocalRoadPair}
+              onClearCompareLocalRoadPair={() => setCompareLocalRoadPair(null)}
               availableYears={availableYears}
               selectedYear={filter.fiscalYear}
               onSelectYear={yr => setFilter(prev => ({ ...prev, fiscalYear: yr }))}
               currentUser={currentUser}
               onSaveProjectRecord={handleSaveProjectRecord}
+              onSaveLocalRoad={handleSaveLocalRoad}
+              onBatchUpdateLocalRoads={handleBatchUpdateLocalRoads}
               onOpenProjectDetail={p => {
                 setSelectedProjectForDetail(p);
                 setSelectedDetailTab(1);
               }}
+              onMergePersonnelNames={currentUser.role === 'admin' ? handleMergePersonnelNames : undefined}
+            />
+          )}
+
+          {/* 7.55 Local Roads & Local Highways Registry */}
+          {currentTab === 'local_roads' && (
+            <LocalRoadsView
+              roads={localRoads}
+              currentUser={currentUser}
+              onSaveRoad={handleSaveLocalRoad}
+              onBatchUpdateRoads={handleBatchUpdateLocalRoads}
+              onDeleteRoad={handleDeleteLocalRoad}
+              onImportRoads={handleImportLocalRoads}
+              onOpenOnMap={road => {
+                setFocusedLocalRoadId(road.id);
+                setCurrentTab('project_records');
+              }}
+              onCompareRoadsOnMap={(roadAId, roadBId) => {
+                setCompareLocalRoadPair([roadAId, roadBId]);
+                setCurrentTab('project_records');
+              }}
+              needsScriptUpdate={localRoadNeedsScriptUpdate}
+              syncError={localRoadSyncError}
+              isSyncing={localRoadSyncing}
+              onPushSyncToCloud={handlePushLocalRoadsToCloud}
+              onRefreshFromCloud={() =>
+                loadLocalRoadsFromCloud({ pushLocalIfNewSheet: true, silent: false })
+              }
+              onOpenManual={currentUser.role === 'admin' ? openManualGasSection : undefined}
             />
           )}
 
@@ -1306,6 +1601,7 @@ export default function App() {
               onRefreshFromCloud={() =>
                 loadRepairRequestsFromCloud({ pushLocalIfNewSheet: true, silent: false })
               }
+              onOpenManual={currentUser.role === 'admin' ? openManualGasSection : undefined}
             />
           )}
 

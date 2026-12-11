@@ -41,6 +41,7 @@ interface MyInboxViewProps {
     item: SarabanQueueItem,
     rollbackProject?: Project
   ) => Promise<{ success: boolean; error?: string }>;
+  onOpenManual?: () => void;
 }
 
 export const MyInboxView: React.FC<MyInboxViewProps> = ({
@@ -55,7 +56,8 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
   onRefreshSarabanQueue,
   onApproveSarabanItem,
   onRejectSarabanItem,
-  onDeleteSarabanItem
+  onDeleteSarabanItem,
+  onOpenManual
 }) => {
   const pendingSarabanCount = sarabanQueueItems.filter(i => i.queueStatus === 'pending').length;
   const [activeSubTab, setActiveSubTab] = useState<'inbox' | 'saraban'>(
@@ -255,6 +257,7 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
             errorMessage={sarabanQueueError}
             currentUser={currentUser}
             onRefreshQueue={onRefreshSarabanQueue}
+            onOpenManual={onOpenManual}
             onApproveItem={onApproveSarabanItem}
             onRejectItem={onRejectSarabanItem}
             onDeleteItem={onDeleteSarabanItem}

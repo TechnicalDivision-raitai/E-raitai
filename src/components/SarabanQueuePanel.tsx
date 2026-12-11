@@ -7,8 +7,6 @@ import {
   ExternalLink,
   Paperclip,
   Code2,
-  Copy,
-  Check,
   X,
   ArrowRight,
   AlertCircle,
@@ -26,7 +24,6 @@ import {
   DEFAULT_INSPECTION_DETAILS_BY_RESULT,
   DEFAULT_REMUNERATION_TITLES,
   SARABAN_DOC_CATEGORY_META,
-  SARABAN_GAS_ADDON_SNIPPET,
   SarabanReviewOverrides,
   applySarabanQueueToProject,
   buildDefaultReviewOverrides
@@ -42,6 +39,7 @@ interface SarabanQueuePanelProps {
   errorMessage?: string | null;
   currentUser: UserProfile;
   onRefreshQueue: () => void;
+  onOpenManual?: () => void;
   onApproveItem: (
     item: SarabanQueueItem,
     mergedProject: Project
@@ -65,6 +63,7 @@ export const SarabanQueuePanel: React.FC<SarabanQueuePanelProps> = ({
   errorMessage,
   currentUser,
   onRefreshQueue,
+  onOpenManual,
   onApproveItem,
   onRejectItem,
   onDeleteItem,
@@ -74,8 +73,6 @@ export const SarabanQueuePanel: React.FC<SarabanQueuePanelProps> = ({
   const [reviewingItem, setReviewingItem] = useState<SarabanQueueItem | null>(null);
   const [overrides, setOverrides] = useState<SarabanReviewOverrides | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showGasModal, setShowGasModal] = useState(false);
-  const [copiedGas, setCopiedGas] = useState(false);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -224,16 +221,6 @@ export const SarabanQueuePanel: React.FC<SarabanQueuePanelProps> = ({
     }
   };
 
-  const handleCopyGasSnippet = async () => {
-    try {
-      await navigator.clipboard.writeText(SARABAN_GAS_ADDON_SNIPPET);
-      setCopiedGas(true);
-      setTimeout(() => setCopiedGas(false), 2000);
-    } catch {
-      Swal.fire('คัดลอกไม่สำเร็จ', 'กรุณาเลือกคัดลอกโค้ดด้วยตนเองจากช่องข้อความ', 'info');
-    }
-  };
-
   const sortedProjects = useMemo(
     () =>
       [...projects].sort((a, b) => {
@@ -272,14 +259,17 @@ export const SarabanQueuePanel: React.FC<SarabanQueuePanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowGasModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition whitespace-nowrap shrink-0"
-          >
-            <Code2 className="w-3.5 h-3.5 text-slate-500" />
-            <span>โค้ด Apps Script เชื่อมต่อ</span>
-          </button>
+          {onOpenManual && (
+            <button
+              type="button"
+              onClick={onOpenManual}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer"
+              title="เปิดดูโค้ด Google Apps Script ฉบับล่าสุดในหน้าคู่มือ"
+            >
+              <Code2 className="w-3.5 h-3.5 text-slate-500" />
+              <span>โค้ด Apps Script (หน้าคู่มือ)</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -301,18 +291,20 @@ export const SarabanQueuePanel: React.FC<SarabanQueuePanelProps> = ({
             <div>
               <div className="font-bold">Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันรับคิวจากสารบรรณ</div>
               <p className="text-amber-800 mt-0.5 leading-relaxed">
-                ปลายทางตอบกลับว่ายังไม่รู้จัก <span className="font-mono">getSarabanQueue</span> — กรุณานำโค้ดส่วนเสริมไปวางใน{' '}
+                ปลายทางตอบกลับว่ายังไม่รู้จัก <span className="font-mono">getSarabanQueue</span> — กรุณาคัดลอกโค้ดล่าสุดจากหน้า &ldquo;คู่มือ &amp; สรุปผลงาน&rdquo; ไปวางทับ{' '}
                 <span className="font-mono">Code.gs</span> แล้วกด Deploy เวอร์ชันใหม่
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowGasModal(true)}
-            className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0"
-          >
-            ดูโค้ด Apps Script
-          </button>
+          {onOpenManual && (
+            <button
+              type="button"
+              onClick={onOpenManual}
+              className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              ไปหน้าคู่มือเพื่อดูโค้ดล่าสุด
+            </button>
+          )}
         </div>
       )}
 
@@ -1029,51 +1021,6 @@ export const SarabanQueuePanel: React.FC<SarabanQueuePanelProps> = ({
                   </>
                 )}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Apps Script Add-on Modal */}
-      {showGasModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[88vh]">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  โค้ดส่วนเสริม Google Apps Script (สำหรับเชื่อมต่อระบบสารบรรณ)
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  นำไปวางต่อท้ายไฟล์ Code.gs เดิม แล้วเพิ่มเงื่อนไขใน doGet / doPost จากนั้น Deploy เป็นเวอร์ชันใหม่
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowGasModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-700">
-                  รองรับครบทั้ง 4 Endpoint: getProjectOptions, pushSarabanQueue, getSarabanQueue, resolveSarabanQueue
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyGasSnippet}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition whitespace-nowrap shrink-0"
-                >
-                  {copiedGas ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedGas ? 'คัดลอกโค้ดแล้ว' : 'คัดลอกโค้ดทั้งหมด'}</span>
-                </button>
-              </div>
-
-              <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 font-mono text-[11px] leading-relaxed overflow-x-auto max-h-[55vh] select-all">
-                {SARABAN_GAS_ADDON_SNIPPET}
-              </pre>
             </div>
           </div>
         </div>

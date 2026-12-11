@@ -49,6 +49,7 @@ export const EXCEL_TEMPLATE_COLUMNS: ExcelColumnSpec[] = [
   { header: 'ปีงบประมาณ', group: '1. ข้อมูลโครงการและงบประมาณ', required: false, format: 'พ.ศ. 4 หลัก (เช่น 2569) หรือเลข 2 หลัก (69)', example: '2569', wch: 13 },
   { header: 'ชื่อโครงการ', group: '1. ข้อมูลโครงการและงบประมาณ', required: true, format: 'ข้อความ (จำเป็นต้องระบุทุกแถว)', example: 'โครงการก่อสร้างถนน คสล. สายบ้านหนองผักชี หมู่ที่ 3', wch: 42 },
   { header: 'หมวดงบประมาณ', group: '1. ข้อมูลโครงการและงบประมาณ', required: false, format: 'งบประมาณรายจ่าย / เงินสะสม / เงินอุดหนุนเฉพาะกิจ / เงินอุดหนุนทั่วไป หรือระบุเอง', example: 'เงินสะสม', wch: 22 },
+  { header: 'ประเภทถนน', group: '1. ข้อมูลโครงการและงบประมาณ', required: false, format: 'คสล. / ลูกรัง / หินคลุก / ลาดยาง (แอสฟัลต์) / อื่นๆ หรือระบุเอง', example: 'คสล.', wch: 18 },
   { header: 'สมัยประชุม/มติ', group: '1. ข้อมูลโครงการและงบประมาณ', required: false, format: 'ข้อความ (กรณีเงินสะสมหรือมีมติสภาฯ)', example: 'สมัยสามัญ สมัยที่ 1 ครั้งที่ 1/2569', wch: 28 },
   { header: 'ปี พ.ศ. มติอนุมัติ', group: '1. ข้อมูลโครงการและงบประมาณ', required: false, format: 'พ.ศ. 4 หลัก (เว้นว่างจะอ้างอิงตามปีงบประมาณ)', example: '2569', wch: 16 },
   { header: 'งบประมาณอนุมัติ (บาท)', group: '1. ข้อมูลโครงการและงบประมาณ', required: false, format: 'ตัวเลข (ใส่คอมมาหรือทศนิยมได้)', example: '1850000', wch: 20 },
@@ -166,6 +167,7 @@ export function exportProjectsToExcel(projects: Project[], filename = 'ทะเ
       'ปีงบประมาณ': p.fiscalYear,
       'ชื่อโครงการ': p.name,
       'หมวดงบประมาณ': p.budgetCategory,
+      'ประเภทถนน': p.roadType || '',
       'สมัยประชุม/มติ': p.meetingSession || '',
       'ปี พ.ศ. มติอนุมัติ': p.approvalYear || p.fiscalYear,
       'งบประมาณอนุมัติ (บาท)': p.approvedBudget,
@@ -249,6 +251,7 @@ export function downloadSampleExcelTemplate() {
       'ปีงบประมาณ': 2569,
       'ชื่อโครงการ': 'โครงการก่อสร้างถนน คสล. สายบ้านหนองผักชี หมู่ที่ 3',
       'หมวดงบประมาณ': 'เงินสะสม',
+      'ประเภทถนน': 'คสล.',
       'สมัยประชุม/มติ': 'สมัยสามัญ สมัยที่ 1 ครั้งที่ 1/2569',
       'ปี พ.ศ. มติอนุมัติ': 2569,
       'งบประมาณอนุมัติ (บาท)': 1850000,
@@ -429,6 +432,10 @@ export interface ExportFilteredSubItem {
 export interface ExportFilteredProjectResult {
   project: Project;
   matchedItems: ExportFilteredSubItem[];
+  matchedPersonnel?: Array<{
+    name: string;
+    roles: Array<{ label: string }>;
+  }>;
 }
 
 export function exportFilteredResultsToExcel(
@@ -436,7 +443,9 @@ export function exportFilteredResultsToExcel(
   activeChips: Array<{ key: string; label: string }>,
   filename = 'ผลลัพธ์การกรองทะเบียนโครงการ.xlsx'
 ) {
-  const projectRows = results.map(({ project: p, matchedItems }, idx) => {
+  const hasPersonnelColumn = results.some(r => (r.matchedPersonnel?.length || 0) > 0);
+
+  const projectRows = results.map(({ project: p, matchedItems, matchedPersonnel }, idx) => {
     const latestNotice = p.workNotices?.[p.workNotices.length - 1];
     const latestDelivery = p.deliveries?.[p.deliveries.length - 1];
     const latestInspection = p.inspections?.[p.inspections.length - 1];
@@ -450,13 +459,17 @@ export function exportFilteredResultsToExcel(
           }`
       )
       .join(' | ');
+    const personnelRoleSummary = (matchedPersonnel || [])
+      .map(pm => `${pm.name}: ${pm.roles.map(r => r.label).join(', ')}`)
+      .join(' | ');
 
-    return {
+    const row: Record<string, string | number> = {
       'ลำดับ': idx + 1,
       'รหัสโครงการ': p.projectCode,
       'ปีงบประมาณ': p.fiscalYear,
       'ชื่อโครงการ': p.name,
       'หมวดงบประมาณ': p.budgetCategory,
+      'ประเภทถนน': p.roadType || '-',
       'งบประมาณอนุมัติ (บาท)': p.approvedBudget || 0,
       'วงเงินสัญญา (บาท)': p.contractAmount || 0,
       'ชื่อผู้รับจ้าง': p.contractorName || '',
@@ -478,10 +491,16 @@ export function exportFilteredResultsToExcel(
         : '',
       'ยอดเบิกจ่ายรวม (บาท)': totalDisbursed || 0,
       'ฎีกาเบิกจ่ายล่าสุด': latestDisbursement?.petitionNo || '',
-      'สถานะโครงการ': STATUS_LABELS[p.status] || p.status,
-      'จำนวนรายการย่อยที่ตรงเงื่อนไข': matchedItems.length,
-      'สรุปรายการย่อยที่ตรงเงื่อนไข': matchedSummary || '-'
+      'สถานะโครงการ': STATUS_LABELS[p.status] || p.status
     };
+
+    if (hasPersonnelColumn) {
+      row['บทบาทผู้รับผิดชอบ/กก. (ตามตัวกรอง)'] = personnelRoleSummary || '-';
+    }
+
+    row['จำนวนรายการย่อยที่ตรงเงื่อนไข'] = matchedItems.length;
+    row['สรุปรายการย่อยที่ตรงเงื่อนไข'] = matchedSummary || '-';
+    return row;
   });
 
   const wb = XLSX.utils.book_new();
@@ -492,6 +511,7 @@ export function exportFilteredResultsToExcel(
     { wch: 12 },
     { wch: 42 },
     { wch: 22 },
+    { wch: 18 },
     { wch: 18 },
     { wch: 18 },
     { wch: 28 },
@@ -506,6 +526,7 @@ export function exportFilteredResultsToExcel(
     { wch: 18 },
     { wch: 18 },
     { wch: 22 },
+    ...(hasPersonnelColumn ? [{ wch: 42 }] : []),
     { wch: 16 },
     { wch: 52 }
   ];

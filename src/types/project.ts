@@ -11,6 +11,16 @@ export type ProjectStatus =
 
 export type BudgetCategory = string;
 
+export const DEFAULT_ROAD_TYPES = [
+  'คสล.',
+  'ลูกรัง',
+  'หินคลุก',
+  'ลาดยาง (แอสฟัลต์)',
+  'บล็อกประสาน',
+  'ท่อระบายน้ำ/สะพาน',
+  'อื่นๆ'
+] as const;
+
 export interface CommitteeMember {
   id: string;
   name: string;
@@ -123,6 +133,7 @@ export interface Project {
   fiscalYear: number; // e.g. 2568, 2569
   name: string;
   budgetCategory: BudgetCategory;
+  roadType?: string;       // ประเภทถนน เช่น คสล., ลูกรัง, หินคลุก หรือระบุเอง
   meetingSession?: string; // สมัยประชุม/ครั้งที่ (กรณีเงินสะสม)
   approvalYear?: number;   // ปี พ.ศ. มติอนุมัติ
   approvedBudget: number;  // งบประมาณที่ได้รับอนุมัติ (บาท)
@@ -343,4 +354,62 @@ export interface RepairRequest {
   updatedAt: string;
 }
 
+// =========================================================================
+// ทะเบียนถนน / ทางหลวงท้องถิ่น (ฐานข้อมูลสายทาง อบต.ไร่ใต้)
+// =========================================================================
+export interface LocalRoadSurfaceMeters {
+  concrete: number;           // คอนกรีต (ม.)
+  reinforcedConcrete: number; // คอนกรีตเสริมเหล็ก (คสล.) (ม.)
+  asphalt: number;            // ลาดยาง (ม.)
+  paraAsphalt: number;        // ลาดยางพารา (ม.)
+  crushedRock: number;        // หินคลุก (ม.)
+  gravel: number;             // ลูกรัง (ม.)
+  other: number;              // ประเภทอื่นๆ (ม.)
+}
 
+export interface RoadOverlapClearance {
+  otherRoadId: string;
+  reason: string;
+  verifiedBy?: string;
+  verifiedAt: string;
+}
+
+export interface LocalRoadRecord {
+  id: string;                 // Auto primary key (e.g. road-001) - immutable even when highwayCode changes or duplicates exist
+  sequenceNo: number;         // ลำดับในทะเบียน (1, 2, 3, ...)
+  province: string;           // จังหวัด
+  district: string;           // อำเภอ
+  localOrg: string;           // อปท.
+  roadName: string;           // ชื่อถนน (เช่น สายคำม่วง - คำปลิง)
+  hasRegistry: boolean;       // ทะเบียนทางหลวงท้องถิ่น (มี / ไม่มี)
+  highwayCode: string;        // เลขรหัสทางหลวงท้องถิ่น (เช่น อบ.ถ.๑๘๗-๐๑๐, แก้ไขภายหลังได้และซ้ำได้โดยไม่ทับกัน)
+  roadClass: string;          // ประเภทสายทาง (หลัก / รอง / อื่นๆ)
+  villageType?: string;       // ประเภทหมู่บ้าน/ชุมชน
+  villageName?: string;       // ชื่อหมู่บ้าน/ชุมชน
+  villageNo?: string;         // หมู่ที่
+  widthMeters?: number | null; // ความกว้างเฉลี่ย (ม.)
+  lanes?: number | null;      // จำนวนเลน
+  surfaceMeters: LocalRoadSurfaceMeters; // ระยะทางแยกตามผิวถนน (หน่วย: เมตร)
+  totalLengthMeters: number;  // ระยะทางรวมทั้งหมด (หน่วย: เมตร)
+  drainage?: string;          // ท่อ/รางระบายน้ำ (มี/ไม่มี)
+  lighting?: string;          // ไฟฟ้าส่องสว่าง (มี/ไม่มี)
+  lightPoles?: string;        // จำนวนเสาไฟ
+  lightBulbs?: string;        // จำนวนหลอดไฟ
+  roadsideTrees?: string;     // ต้นไม้สองข้างทาง
+  establishmentType?: string; // ประเภทการจัดตั้ง (เช่น อปท. จัดตั้ง/สร้างเอง / ถ่ายโอน)
+  transferType?: string;      // ประเภทการถ่ายโอน
+  transferOther?: string;     // อื่นๆ ระบุ
+  transferYear?: string;      // ปีที่ได้รับการถ่ายโอน (พ.ศ.)
+  transferAgency?: string;    // หน่วยงานที่ถ่ายโอน
+  transferDocument?: string;  // เอกสารการรับถ่ายโอน
+  currentStatus?: string;     // สถานะปัจจุบัน / หมายเหตุสภาพสายทาง
+  startLat?: string;          // ละติจูดเริ่มต้น
+  startLng?: string;          // ลองจิจูดเริ่มต้น
+  endLat?: string;            // ละติจูดสิ้นสุด
+  endLng?: string;            // ลองจิจูดสิ้นสุด
+  routePath?: [number, number][]; // แนวเส้นทางตามถนนจริง (ละติจูด/ลองจิจูดหลายจุด)
+  clearedOverlaps?: RoadOverlapClearance[]; // รายการคู่สายทางที่ตรวจสอบแล้วยืนยันว่าแค่เลียบเคียงกัน/ไม่ทับซ้อนจริง
+  notes?: string;             // หมายเหตุเพิ่มเติม
+  createdAt: string;
+  updatedAt: string;
+}

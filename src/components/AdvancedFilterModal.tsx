@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   X,
   Filter,
@@ -11,9 +11,11 @@ import {
   Sparkles,
   Plus,
   Trash2,
-  ChevronDown,
-  Layers
+  Layers,
+  Users
 } from 'lucide-react';
+import { ExcelMultiSelectDropdown, DropdownOption } from './ExcelMultiSelectDropdown';
+import { PersonnelMergeModal } from './PersonnelMergeModal';
 import { AttachmentFile, Project, ProjectStatus } from '../types/project';
 import {
   AdvancedProjectFilterCriteria,
@@ -32,6 +34,7 @@ import {
   WorkflowStageKey
 } from '../utils/advancedProjectFilter';
 import { formatThaiDate, getCurrentThaiFiscalYear } from '../utils/thaiDate';
+import { cleanPersonnelDisplay, extractPersonnelInventory } from '../utils/personnelMerge';
 
 interface AdvancedFilterModalProps {
   isOpen: boolean;
@@ -40,166 +43,13 @@ interface AdvancedFilterModalProps {
   criteria: AdvancedProjectFilterCriteria;
   onChangeCriteria: React.Dispatch<React.SetStateAction<AdvancedProjectFilterCriteria>>;
   onApplyAndShowResults: () => void;
+  applyButtonLabel?: string;
+  onMergePersonnelNames?: (
+    sourceRawNames: string[],
+    targetStandardName: string
+  ) => { updatedProjectsCount: number; updatedFieldsCount: number };
 }
 
-interface DropdownOption {
-  value: string;
-  label: string;
-  count?: number;
-  italic?: boolean;
-}
-
-interface ExcelMultiSelectDropdownProps {
-  label: string;
-  options: DropdownOption[];
-  selectedValues: string[];
-  onChange: (next: string[]) => void;
-  placeholder?: string;
-  searchable?: boolean;
-  searchPlaceholder?: string;
-}
-
-const ExcelMultiSelectDropdown: React.FC<ExcelMultiSelectDropdownProps> = ({
-  label,
-  options,
-  selectedValues,
-  onChange,
-  placeholder = 'ทั้งหมด (คลิกเพื่อเลือก)',
-  searchable = false,
-  searchPlaceholder = 'ค้นหา...'
-}) => {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [open]);
-
-  const filteredOptions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter(opt => opt.label.toLowerCase().includes(q));
-  }, [options, query]);
-
-  const toggleVal = (val: string) => {
-    onChange(selectedValues.includes(val) ? selectedValues.filter(v => v !== val) : [...selectedValues, val]);
-  };
-
-  const summaryText = useMemo(() => {
-    if (selectedValues.length === 0) return placeholder;
-    if (selectedValues.length === 1) {
-      const found = options.find(o => o.value === selectedValues[0]);
-      return found ? found.label : selectedValues[0];
-    }
-    return `เลือกแล้ว ${selectedValues.length} รายการ`;
-  }, [selectedValues, options, placeholder]);
-
-  const hasSelection = selectedValues.length > 0;
-
-  return (
-    <div ref={containerRef} className="relative">
-      <label className="block text-[11px] font-bold text-slate-700 mb-1">{label}</label>
-      <button
-        type="button"
-        onClick={() => setOpen(prev => !prev)}
-        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs transition text-left cursor-pointer ${
-          hasSelection
-            ? 'bg-emerald-50/80 border-emerald-400 text-emerald-950 font-semibold'
-            : 'bg-slate-50 hover:bg-white border-slate-200 text-slate-600'
-        }`}
-      >
-        <span className="truncate">{summaryText}</span>
-        <div className="flex items-center gap-1 shrink-0">
-          {hasSelection && (
-            <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] font-bold tabular-nums">
-              {selectedValues.length}
-            </span>
-          )}
-          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </div>
-      </button>
-
-      {open && (
-        <div className="absolute left-0 right-0 mt-1.5 z-40 bg-white rounded-2xl shadow-xl border border-slate-200 p-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 text-[11px]">
-            <button
-              type="button"
-              onClick={() => onChange(options.map(o => o.value))}
-              className="text-emerald-700 font-bold hover:underline cursor-pointer"
-            >
-              เลือกทั้งหมด
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange([])}
-              className="text-slate-500 hover:text-rose-600 font-semibold cursor-pointer"
-            >
-              ล้างที่เลือก
-            </button>
-          </div>
-
-          {searchable && (
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:outline-hidden"
-              />
-            </div>
-          )}
-
-          <div className="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
-            {filteredOptions.length === 0 ? (
-              <div className="py-3 text-center text-[11px] text-slate-400">ไม่พบรายการที่ค้นหา</div>
-            ) : (
-              filteredOptions.map(opt => {
-                const checked = selectedValues.includes(opt.value);
-                return (
-                  <label
-                    key={opt.value}
-                    className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition ${
-                      checked
-                        ? 'bg-emerald-50 text-emerald-900 font-semibold'
-                        : opt.italic
-                        ? 'hover:bg-slate-50 text-slate-500 italic'
-                        : 'hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleVal(opt.value)}
-                        className="w-3.5 h-3.5 rounded-sm border-slate-300 text-emerald-600 shrink-0"
-                      />
-                      <span className="truncate" title={opt.label}>
-                        {opt.label}
-                      </span>
-                    </span>
-                    {opt.count !== undefined && (
-                      <span className="text-[11px] text-slate-400 tabular-nums shrink-0">({opt.count})</span>
-                    )}
-                  </label>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
 
 function getCurrentMonthRange(): { from: string; to: string } {
   const now = new Date();
@@ -229,9 +79,13 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
   projects,
   criteria,
   onChangeCriteria,
-  onApplyAndShowResults
+  onApplyAndShowResults,
+  applyButtonLabel = 'แสดงผลลัพธ์',
+  onMergePersonnelNames
 }) => {
+  const [isPersonnelMergeOpen, setIsPersonnelMergeOpen] = useState(false);
   const facets = useMemo(() => extractFilterOptionFacetCounts(projects), [projects]);
+  const personnelInventory = useMemo(() => extractPersonnelInventory(projects), [projects]);
   const liveEval = useMemo(() => evaluateAdvancedFilter(projects, criteria), [projects, criteria]);
 
   const yearOptions = useMemo<DropdownOption[]>(
@@ -243,6 +97,23 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
     () => facets.categories.map(c => ({ value: c.value, label: c.value, count: c.count })),
     [facets.categories]
   );
+
+  const roadTypeOptions = useMemo<DropdownOption[]>(() => {
+    const list: DropdownOption[] = facets.roadTypes.map(r => ({
+      value: r.value,
+      label: r.value,
+      count: r.count
+    }));
+    if (facets.missingRoadTypeCount > 0) {
+      list.push({
+        value: '__NONE__',
+        label: '(ยังไม่ระบุประเภทถนน)',
+        count: facets.missingRoadTypeCount,
+        italic: true
+      });
+    }
+    return list;
+  }, [facets.roadTypes, facets.missingRoadTypeCount]);
 
   const statusOptions = useMemo<DropdownOption[]>(
     () => facets.statuses.map(s => ({ value: s.value, label: s.label, count: s.count })),
@@ -266,15 +137,16 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
   }, [facets.contractors, facets.missingContractorCount]);
 
   const personnelOptions = useMemo<DropdownOption[]>(
-    () => facets.personnel.map(p => ({ value: p.value, label: p.value, count: p.count })),
+    () =>
+      facets.personnel.map(p => ({
+        value: p.value,
+        label: p.value,
+        count: p.count,
+        keywords: p.variants.join(' '),
+        badge: p.variantCount > 1 ? `รวม ${p.variantCount} รูปแบบ` : undefined
+      })),
     [facets.personnel]
   );
-
-  const ackOptions: DropdownOption[] = [
-    { value: 'รอรับทราบ', label: 'รอรับทราบ' },
-    { value: 'รับทราบแล้ว', label: 'รับทราบแล้ว' },
-    { value: '__NONE__', label: '(ยังไม่ระบุสถานะรับทราบ)', italic: true }
-  ];
 
   const attachmentCategoryOptions = useMemo<DropdownOption[]>(
     () =>
@@ -379,11 +251,8 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-bold font-heading">
-                ตัวกรองข้อมูลโครงการขั้นสูง (Excel Filter &amp; Conditional Search)
+                ตัวกรองข้อมูลโครงการขั้นสูง (Filter &amp; Conditional Search)
               </h3>
-              <p className="text-xs text-emerald-100/85">
-                รวมเงื่อนไขทั้งหมดไว้ในหน้าเดียว ทั้งคำค้นหา ดรอปดาวน์แบบ Excel ขั้นตอนงาน ช่วงวันที่ และช่วงงบประมาณ
-              </p>
             </div>
           </div>
 
@@ -461,11 +330,31 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
 
           {/* 2. Excel-Style Multi-Select Dropdowns */}
           <section className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                 <CheckSquare className="w-4 h-4 text-emerald-700" />
-                <span>ตัวเลือกกรองข้อมูลแบบ Excel (คลิกเพื่อเลือกได้หลายค่า)</span>
+                <span>ตัวเลือกกรองข้อมูลแบบเลือกได้หลายค่า</span>
               </h4>
+              {onMergePersonnelNames && (
+                <button
+                  type="button"
+                  onClick={() => setIsPersonnelMergeOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                    personnelInventory.suggestedGroups.length > 0
+                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                  title="รวมชื่อที่พิมพ์ต่างกันหรือมีเว้นวรรคเกินให้เป็นชื่อมาตรฐานเดียวกันทั้งระบบ"
+                >
+                  <Users className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>รวมชื่อ/แก้ชื่อมาตรฐาน</span>
+                  {personnelInventory.suggestedGroups.length > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold tabular-nums">
+                      พบ {personnelInventory.suggestedGroups.length} กลุ่ม
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -483,6 +372,15 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
                 options={categoryOptions}
                 selectedValues={criteria.categories}
                 onChange={vals => onChangeCriteria(prev => ({ ...prev, categories: vals }))}
+              />
+
+              <ExcelMultiSelectDropdown
+                label="ประเภทถนน (คสล. / ลูกรัง / หินคลุก / อื่นๆ)"
+                options={roadTypeOptions}
+                selectedValues={criteria.roadTypes || []}
+                onChange={vals => onChangeCriteria(prev => ({ ...prev, roadTypes: vals }))}
+                searchable
+                searchPlaceholder="ค้นหาประเภทถนน..."
               />
 
               <ExcelMultiSelectDropdown
@@ -508,18 +406,6 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
                 onChange={vals => onChangeCriteria(prev => ({ ...prev, personnel: vals }))}
                 searchable
                 searchPlaceholder="ค้นหารายชื่อ..."
-              />
-
-              <ExcelMultiSelectDropdown
-                label="สถานะรับทราบงาน (สารบรรณ)"
-                options={ackOptions}
-                selectedValues={criteria.ackStatuses}
-                onChange={vals =>
-                  onChangeCriteria(prev => ({
-                    ...prev,
-                    ackStatuses: vals as Array<'รอรับทราบ' | 'รับทราบแล้ว' | '__NONE__'>
-                  }))
-                }
               />
             </div>
           </section>
@@ -1145,11 +1031,39 @@ export const AdvancedFilterModal: React.FC<AdvancedFilterModalProps> = ({
               className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-2 shadow-sm transition active:scale-95 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
-              <span>แสดงผลลัพธ์ ({liveEval.results.length} โครงการ)</span>
+              <span>{applyButtonLabel} ({liveEval.results.length} โครงการ)</span>
             </button>
           </div>
         </div>
       </div>
+
+      {onMergePersonnelNames && (
+        <PersonnelMergeModal
+          isOpen={isPersonnelMergeOpen}
+          onClose={() => setIsPersonnelMergeOpen(false)}
+          projects={projects}
+          onMergePersonnelNames={(sourceRawNames, targetStandardName) => {
+            const res = onMergePersonnelNames(sourceRawNames, targetStandardName);
+            const cleanTarget = cleanPersonnelDisplay(targetStandardName);
+            if (cleanTarget) {
+              const sourceCleanSet = new Set(sourceRawNames.map(cleanPersonnelDisplay));
+              onChangeCriteria(prev => {
+                if (prev.personnel.length === 0) return prev;
+                let changed = false;
+                const mapped = prev.personnel.map(pName => {
+                  if (sourceRawNames.includes(pName) || sourceCleanSet.has(cleanPersonnelDisplay(pName))) {
+                    changed = true;
+                    return cleanTarget;
+                  }
+                  return pName;
+                });
+                return changed ? { ...prev, personnel: Array.from(new Set(mapped)) } : prev;
+              });
+            }
+            return res;
+          }}
+        />
+      )}
     </div>
   );
 };

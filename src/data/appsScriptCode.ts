@@ -1,10 +1,11 @@
-export const LATEST_GAS_VERSION = 'v2.2.0';
-export const LATEST_GAS_UPDATED_AT = '7 ธ.ค. 2569';
+export const LATEST_GAS_VERSION = 'v2.3.0';
+export const LATEST_GAS_UPDATED_AT = '11 ธ.ค. 2569';
 
 export const LATEST_GAS_CHANGELOG: string[] = [
+  'เพิ่มแท็บชีต "ทะเบียนถนนท้องถิ่น" รองรับการสำรองข้อมูลและซิงค์สายทางถนน/ทางหลวงท้องถิ่น (หน่วยเมตร + พิกัด + JSON)',
   'จัดระเบียบโฟลเดอร์ไฟล์แนบ Google Drive เป็น 2 ชั้นอัตโนมัติ: ปีงบประมาณ <ปี> / <รหัสโครงการ> (เช่น ปีงบประมาณ 2569 / ถ.69-001)',
   'รองรับคำสั่ง action: "trashFile" สำหรับสั่งย้ายไฟล์แนบใน Google Drive ลงถังขยะ (setTrashed(true)) จากหน้าระบบโดยตรง',
-  'รวมระบบซิงค์ทะเบียนโครงการ (Projects), คำร้องซ่อมแซม (RepairRequests) และคิวสารบรรณ (SarabanQueue) ครบจบในไฟล์เดียว'
+  'รวมระบบซิงค์ทะเบียนโครงการ (Projects), คำร้องซ่อมแซม (RepairRequests), ทะเบียนถนนท้องถิ่น (LocalRoads) และคิวสารบรรณครบจบในไฟล์เดียว'
 ];
 
 /**
@@ -13,13 +14,14 @@ export const LATEST_GAS_CHANGELOG: string[] = [
  */
 export const LATEST_FULL_GAS_CODE = String.raw`// ============================================================================
 // Google Apps Script (Code.gs) - ระบบบริหารงานโครงการ กองช่าง อบต.ไร่ใต้
-// เวอร์ชันล่าสุด: v2.2.0 (จัดระเบียบโฟลเดอร์ Drive แยกปีงบประมาณ > รหัสโครงการ + ย้ายไฟล์ลงถังขยะ)
+// เวอร์ชันล่าสุด: v2.3.0 (เพิ่มซิงค์ทะเบียนถนน/ทางหลวงท้องถิ่น + Drive 2 ชั้น + ย้ายไฟล์ลงถังขยะ)
 // วิธีใช้งาน: คัดลอกโค้ดทั้งหมดนี้วางทับไฟล์ Code.gs เดิม แล้วกด
 // Deploy > Manage deployments > แก้ไข (รูปดินสอ) > Version: New version > Deploy
 // ============================================================================
 
 const SHEET_NAME = 'ทะเบียนโครงการ';
 const REPAIR_SHEET_NAME = 'ทะเบียนคำร้องซ่อมแซม';
+const LOCAL_ROAD_SHEET_NAME = 'ทะเบียนถนนท้องถิ่น';
 const DRIVE_FOLDER_NAME = 'เอกสารโครงการกองช่าง_อบต.ไร่ใต้';
 const SARABAN_QUEUE_SHEET_NAME = 'SarabanQueue';
 const SARABAN_QUEUE_HEADERS = [
@@ -36,7 +38,7 @@ function doGet(e) {
     if (action === 'ping') {
       return createJsonResponse({
         status: 'success',
-        version: '2.2.0',
+        version: '2.3.0',
         message: 'Google Apps Script API พร้อมทำงาน',
         timestamp: new Date().toISOString()
       });
@@ -54,6 +56,10 @@ function doGet(e) {
 
     if (action === 'getRepairRequests') {
       return handleGetRepairRequests_((e && e.parameter) || {});
+    }
+
+    if (action === 'getLocalRoads') {
+      return handleGetLocalRoads_((e && e.parameter) || {});
     }
 
     if (action === 'getProjectOptions') {
@@ -88,7 +94,7 @@ function doPost(e) {
     if (action === 'ping') {
       return createJsonResponse({
         status: 'success',
-        version: '2.2.0',
+        version: '2.3.0',
         message: 'Pong',
         timestamp: new Date().toISOString()
       });
@@ -122,6 +128,14 @@ function doPost(e) {
 
     if (action === 'syncRepairRequests' || action === 'saveRepairRequests') {
       return handleSyncRepairRequests_(payload);
+    }
+
+    if (action === 'getLocalRoads') {
+      return handleGetLocalRoads_(payload);
+    }
+
+    if (action === 'syncLocalRoads' || action === 'saveLocalRoads') {
+      return handleSyncLocalRoads_(payload);
     }
 
     if (action === 'uploadFile') {
@@ -496,6 +510,206 @@ function writeRepairRequestsToSheet_(items, sheetName) {
 
   const headerRange = sheet.getRange(1, 1, 1, headers.length);
   headerRange.setBackground('#155d96');
+  headerRange.setFontColor('#ffffff');
+  headerRange.setFontWeight('bold');
+  sheet.setFrozenRows(1);
+
+  return items.length;
+}
+
+// ============================================================================
+// 2.5 ทะเบียนถนน / ทางหลวงท้องถิ่น (Local Roads)
+// ============================================================================
+
+function handleGetLocalRoads_(params) {
+  const sheetName = (params && params.sheetName) || LOCAL_ROAD_SHEET_NAME;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    return createJsonResponse({
+      status: 'success',
+      sheetExists: false,
+      count: 0,
+      data: [],
+      timestamp: new Date().toISOString()
+    });
+  }
+
+  const items = readLocalRoadsFromSheet_(sheet);
+  return createJsonResponse({
+    status: 'success',
+    sheetExists: true,
+    count: items.length,
+    data: items,
+    timestamp: new Date().toISOString()
+  });
+}
+
+function handleSyncLocalRoads_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheetName = (payload && payload.sheetName) || LOCAL_ROAD_SHEET_NAME;
+    const items = Array.isArray(payload && payload.localRoads)
+      ? payload.localRoads
+      : [];
+    const count = writeLocalRoadsToSheet_(items, sheetName);
+    return createJsonResponse({
+      status: 'success',
+      message: 'บันทึกข้อมูลทะเบียนถนนท้องถิ่นเข้า Google Sheet สำเร็จ',
+      count: count,
+      timestamp: new Date().toISOString()
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readLocalRoadsFromSheet_(sheet) {
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) {
+    return [];
+  }
+
+  const headers = data[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  const jsonColIdx = headers.indexOf('ข้อมูลระบบฉบับเต็ม (JSON)');
+  const items = [];
+
+  for (let r = 1; r < data.length; r++) {
+    const row = data[r];
+    if (!row[0] && !row[1] && !row[4]) continue;
+
+    let parsed = null;
+    if (jsonColIdx >= 0 && row[jsonColIdx]) {
+      try {
+        parsed = JSON.parse(String(row[jsonColIdx]));
+      } catch (e) {
+        parsed = null;
+      }
+    }
+
+    if (!parsed) {
+      const seqNum = Number(row[0]) || r;
+      parsed = {
+        id: String(row[1] || ('road-' + ('000' + seqNum).slice(-3))),
+        sequenceNo: seqNum,
+        province: 'อุบลราชธานี',
+        district: 'พิบูลมังสาหาร',
+        localOrg: 'อบต.ไร่ใต้',
+        hasRegistry: String(row[2] || '').trim() === 'มีทะเบียน' || String(row[2] || '').trim() === 'มี',
+        highwayCode: String(row[3] || '').trim() === '-' ? '' : String(row[3] || '').trim(),
+        roadName: String(row[4] || '').trim() === '-' ? '' : String(row[4] || '').trim(),
+        roadClass: String(row[5] || '').trim() === '-' ? '' : String(row[5] || '').trim(),
+        villageName: String(row[6] || '').trim() === '-' ? '' : String(row[6] || '').trim(),
+        villageNo: String(row[7] || '').trim() === '-' ? '' : String(row[7] || '').trim(),
+        widthMeters: row[8] === '' || row[8] === '-' ? null : Number(row[8]),
+        lanes: row[9] === '' || row[9] === '-' ? null : Number(row[9]),
+        totalLengthMeters: Number(row[10]) || 0,
+        surfaceMeters: {
+          concrete: Number(row[11]) || 0,
+          reinforcedConcrete: Number(row[12]) || 0,
+          asphalt: Number(row[13]) || 0,
+          paraAsphalt: Number(row[14]) || 0,
+          crushedRock: Number(row[15]) || 0,
+          gravel: Number(row[16]) || 0,
+          other: Number(row[17]) || 0
+        },
+        establishmentType: String(row[18] || '').trim(),
+        startLat: String(row[19] || '').trim(),
+        startLng: String(row[20] || '').trim(),
+        endLat: String(row[21] || '').trim(),
+        endLng: String(row[22] || '').trim(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    if (parsed && parsed.id) {
+      items.push(parsed);
+    }
+  }
+
+  return items;
+}
+
+function writeLocalRoadsToSheet_(items, sheetName) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(sheetName || LOCAL_ROAD_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName || LOCAL_ROAD_SHEET_NAME);
+  }
+
+  sheet.clear();
+
+  const headers = [
+    'ลำดับ',
+    'รหัสระบบ (ID)',
+    'ทะเบียนทางหลวงท้องถิ่น',
+    'เลขรหัสทางหลวงท้องถิ่น',
+    'ชื่อถนน',
+    'ประเภทสายทาง',
+    'หมู่บ้าน/ชุมชน',
+    'หมู่ที่',
+    'ความกว้างเฉลี่ย (ม.)',
+    'จำนวนเลน',
+    'ระยะทางรวม (เมตร)',
+    'คอนกรีต (ม.)',
+    'คสล. (ม.)',
+    'ลาดยาง (ม.)',
+    'ลาดยางพารา (ม.)',
+    'หินคลุก (ม.)',
+    'ลูกรัง (ม.)',
+    'อื่นๆ (ม.)',
+    'ประเภทการจัดตั้ง',
+    'ละติจูดเริ่มต้น',
+    'ลองจิจูดเริ่มต้น',
+    'ละติจูดสิ้นสุด',
+    'ลองจิจูดสิ้นสุด',
+    'ข้อมูลระบบฉบับเต็ม (JSON)',
+    'วันที่ปรับปรุงล่าสุด'
+  ];
+
+  const rows = [headers];
+  const nowStr = new Date().toLocaleString('th-TH');
+
+  for (let i = 0; i < items.length; i++) {
+    const r = items[i];
+    const sm = r.surfaceMeters || {};
+    rows.push([
+      r.sequenceNo || (i + 1),
+      r.id || '',
+      r.hasRegistry ? 'มีทะเบียน' : 'ไม่มีทะเบียน',
+      r.highwayCode || '',
+      r.roadName || '',
+      r.roadClass || '',
+      r.villageName || '',
+      r.villageNo || '',
+      r.widthMeters != null ? r.widthMeters : '',
+      r.lanes != null ? r.lanes : '',
+      r.totalLengthMeters || 0,
+      sm.concrete || 0,
+      sm.reinforcedConcrete || 0,
+      sm.asphalt || 0,
+      sm.paraAsphalt || 0,
+      sm.crushedRock || 0,
+      sm.gravel || 0,
+      sm.other || 0,
+      r.establishmentType || '',
+      r.startLat || '',
+      r.startLng || '',
+      r.endLat || '',
+      r.endLng || '',
+      JSON.stringify(r),
+      nowStr
+    ]);
+  }
+
+  sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
+
+  const headerRange = sheet.getRange(1, 1, 1, headers.length);
+  headerRange.setBackground('#1e3a8a');
   headerRange.setFontColor('#ffffff');
   headerRange.setFontWeight('bold');
   sheet.setFrozenRows(1);

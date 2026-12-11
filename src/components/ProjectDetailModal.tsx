@@ -405,6 +405,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <span>ปีงบประมาณ: <strong>พ.ศ. {project.fiscalYear}</strong></span>
               <span>•</span>
               <span>หมวด: <strong>{project.budgetCategory}</strong></span>
+              {project.roadType && (
+                <>
+                  <span>•</span>
+                  <span>ประเภทถนน: <strong>{project.roadType}</strong></span>
+                </>
+              )}
               <span>•</span>
               <span>
                 สถานะ: <strong>{STATUS_LABELS[project.status] || project.status}</strong>
@@ -439,6 +445,11 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3">
                   <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">หมวดงบประมาณ</div>
                   <div className="p-2.5 text-slate-900 md:col-span-2">{project.budgetCategory}</div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3">
+                  <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">ประเภทถนน</div>
+                  <div className="p-2.5 text-slate-900 md:col-span-2">{project.roadType || '-'}</div>
                 </div>
 
                 {project.meetingSession && (

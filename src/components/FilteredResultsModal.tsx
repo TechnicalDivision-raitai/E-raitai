@@ -11,13 +11,15 @@ import {
   Layers,
   ListChecks,
   ExternalLink,
-  HardHat
+  HardHat,
+  UserCheck
 } from 'lucide-react';
 import { Project, UserProfile } from '../types/project';
 import {
   FilterChip,
   FilteredProjectResult,
-  MatchedSubItem
+  MatchedSubItem,
+  PersonnelRoleMatch
 } from '../utils/advancedProjectFilter';
 import { exportFilteredResultsToExcel, STATUS_LABELS } from '../utils/excelExport';
 import { formatCurrency, formatThaiDate, getFirstAttachmentTab } from '../utils/thaiDate';
@@ -65,13 +67,23 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
   const filteredResults = useMemo(() => {
     const q = innerSearch.trim().toLowerCase();
     if (!q) return results;
-    return results.filter(({ project: p, matchedItems }) => {
+    return results.filter(({ project: p, matchedItems, matchedPersonnel }) => {
       if (
         p.projectCode.toLowerCase().includes(q) ||
         p.name.toLowerCase().includes(q) ||
         (p.contractorName || '').toLowerCase().includes(q) ||
         (p.contractNo || '').toLowerCase().includes(q) ||
-        (p.budgetCategory || '').toLowerCase().includes(q)
+        (p.budgetCategory || '').toLowerCase().includes(q) ||
+        (p.roadType || '').toLowerCase().includes(q)
+      ) {
+        return true;
+      }
+      if (
+        matchedPersonnel?.some(
+          mp =>
+            mp.name.toLowerCase().includes(q) ||
+            mp.roles.some(r => r.label.toLowerCase().includes(q))
+        )
       ) {
         return true;
       }
@@ -86,10 +98,10 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
   }, [results, innerSearch]);
 
   const flattenedItems = useMemo(() => {
-    const list: Array<{ project: Project; item: MatchedSubItem }> = [];
-    filteredResults.forEach(({ project, matchedItems }) => {
+    const list: Array<{ project: Project; item: MatchedSubItem; matchedPersonnel?: PersonnelRoleMatch[] }> = [];
+    filteredResults.forEach(({ project, matchedItems, matchedPersonnel }) => {
       matchedItems.forEach(item => {
-        list.push({ project, item });
+        list.push({ project, item, matchedPersonnel });
       });
     });
     return list;
@@ -100,10 +112,18 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
     let totalContract = 0;
     let totalMatchedAmount = 0;
     let totalSubItems = 0;
-    filteredResults.forEach(({ project: p, matchedItems }) => {
+    let totalRoleMatches = 0;
+    let hasPersonnelMatches = false;
+    filteredResults.forEach(({ project: p, matchedItems, matchedPersonnel }) => {
       totalApproved += p.approvedBudget || 0;
       totalContract += p.contractAmount || 0;
       totalSubItems += matchedItems.length;
+      if (matchedPersonnel && matchedPersonnel.length > 0) {
+        hasPersonnelMatches = true;
+        matchedPersonnel.forEach(mp => {
+          totalRoleMatches += mp.roles.length;
+        });
+      }
       matchedItems.forEach(m => {
         if (m.amount) totalMatchedAmount += m.amount;
       });
@@ -111,6 +131,8 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
     return {
       projectCount: filteredResults.length,
       totalSubItems,
+      totalRoleMatches,
+      hasPersonnelMatches,
       totalApproved,
       totalContract,
       totalMatchedAmount
@@ -215,6 +237,11 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
               <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 font-semibold text-slate-700 tabular-nums">
                 โครงการ: <strong className="text-emerald-800">{summary.projectCount}</strong>
               </div>
+              {summary.totalRoleMatches > 0 && (
+                <div className="px-3 py-1.5 rounded-xl bg-indigo-50/70 border border-indigo-200 font-semibold text-indigo-900 tabular-nums">
+                  บทบาทที่รับผิดชอบ: <strong className="text-indigo-700">{summary.totalRoleMatches} หน้าที่</strong>
+                </div>
+              )}
               {summary.totalSubItems > 0 && (
                 <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 font-semibold text-slate-700 tabular-nums">
                   รายการย่อยที่ตรงเงื่อนไข: <strong className="text-teal-700">{summary.totalSubItems}</strong>
@@ -311,7 +338,9 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
                     ผู้รับจ้าง / สัญญา / งบประมาณ
                   </th>
                   <th className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 py-3 px-3 min-w-[290px]">
-                    รายการย่อย / ข้อมูลที่ตรงเงื่อนไข
+                    {summary.hasPersonnelMatches
+                      ? 'บทบาทหน้าที่ในโครงการ / ข้อมูลที่ตรงเงื่อนไข'
+                      : 'รายการย่อย / ข้อมูลที่ตรงเงื่อนไข'}
                   </th>
                   <th className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 py-3 px-3 text-center w-28">
                     จัดการ
@@ -319,7 +348,7 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredResults.map(({ project: p, matchedItems }, idx) => (
+                {filteredResults.map(({ project: p, matchedItems, matchedPersonnel }, idx) => (
                   <tr key={p.id} className="hover:bg-emerald-50/35 align-top transition-colors">
                     <td className="py-3 px-3 text-center text-slate-500 font-semibold tabular-nums">
                       {idx + 1}
@@ -334,6 +363,11 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
                         <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
                           {p.budgetCategory}
                         </span>
+                        {p.roadType && (
+                          <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
+                            {p.roadType}
+                          </span>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -363,6 +397,37 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
                     </td>
 
                     <td className="py-3 px-3">
+                      {matchedPersonnel && matchedPersonnel.length > 0 && (
+                        <div className="space-y-1.5 mb-2">
+                          {matchedPersonnel.map(mp => (
+                            <div
+                              key={mp.name}
+                              className="p-2 rounded-xl border border-indigo-200/80 bg-indigo-50/45 space-y-1.5"
+                            >
+                              <div className="text-[11px] font-bold text-indigo-950 flex items-center gap-1.5">
+                                <UserCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                <span>{mp.name}</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {mp.roles.map((r, rIdx) => (
+                                  <button
+                                    key={`${mp.name}-${r.tabNumber}-${r.label}-${rIdx}`}
+                                    type="button"
+                                    onClick={() => onSelectProject(p, r.tabNumber)}
+                                    className={`px-2 py-0.5 rounded-md border text-[11px] font-bold transition hover:brightness-95 cursor-pointer ${
+                                      TONE_CLASSES[r.tone]
+                                    }`}
+                                    title={`คลิกเพื่อเปิดดูในแท็บ ${r.tabNumber}`}
+                                  >
+                                    {r.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       {matchedItems.length > 0 ? (
                         <div className="space-y-1.5">
                           {matchedItems.map(item => (
@@ -491,7 +556,7 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {flattenedItems.map(({ project: p, item }, idx) => (
+                {flattenedItems.map(({ project: p, item, matchedPersonnel }, idx) => (
                   <tr key={`${p.id}-${item.id}-${idx}`} className="hover:bg-emerald-50/35 transition-colors">
                     <td className="py-2.5 px-3 text-center text-slate-500 font-semibold tabular-nums">{idx + 1}</td>
                     <td className="py-2.5 px-3">
@@ -502,6 +567,20 @@ export const FilteredResultsModal: React.FC<FilteredResultsModalProps> = ({
                         <span className="text-[11px] text-slate-500">ปี {p.fiscalYear}</span>
                       </div>
                       <div className="font-semibold text-slate-900 line-clamp-2 mt-0.5">{p.name}</div>
+                      {matchedPersonnel && matchedPersonnel.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {matchedPersonnel.map(mp =>
+                            mp.roles.map((r, rIdx) => (
+                              <span
+                                key={`${mp.name}-${r.tabNumber}-${rIdx}`}
+                                className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${TONE_CLASSES[r.tone]}`}
+                              >
+                                {mp.name}: {r.label}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 font-bold text-[11px]">

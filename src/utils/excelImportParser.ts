@@ -412,6 +412,7 @@ const FIELD_ALIASES: Record<string, string[]> = {
   fiscalYear: ['ปีงบประมาณ', 'ปีงบ', 'ปีพศ', 'ปี', 'fiscalyear'],
   name: ['ชื่อโครงการ', 'โครงการ', 'รายการโครงการ', 'ชื่อรายการ', 'name', 'projectname'],
   budgetCategory: ['หมวดงบประมาณ', 'หมวดงบ', 'แหล่งงบประมาณ', 'ประเภทงบ', 'ประเภทงบประมาณ', 'budgetcategory', 'category'],
+  roadType: ['ประเภทถนน', 'ชนิดถนน', 'ผิวจราจร', 'ประเภทผิวถนน', 'ลักษณะถนน', 'roadtype'],
   meetingSession: ['สมัยประชุม/มติ', 'สมัยประชุม', 'มติสภา', 'สมัยประชุมครั้งที่', 'ครั้งที่ประชุม', 'meetingsession'],
   approvalYear: ['ปี พ.ศ. มติอนุมัติ', 'ปีพศมติอนุมัติ', 'ปีมติอนุมัติ', 'ปีอนุมัติ', 'ปีที่อนุมัติ', 'approvalyear'],
   approvedBudget: ['งบประมาณอนุมัติ (บาท)', 'งบประมาณอนุมัติ', 'งบอนุมัติ', 'งบประมาณที่ได้รับอนุมัติ', 'งบประมาณ', 'วงเงินงบประมาณ', 'approvedbudget'],
@@ -630,6 +631,7 @@ export function parseWorkbookSheet(
     const parsedFiscalYear = parseFiscalYearValue(fields.fiscalYear);
     const name = cleanString(fields.name);
     const budgetCategory = cleanString(fields.budgetCategory) as BudgetCategory;
+    const roadType = cleanString(fields.roadType);
     const meetingSession = cleanString(fields.meetingSession);
     const parsedApprovalYear = parseFiscalYearValue(fields.approvalYear);
     const approvedBudget = parseNumberValue(fields.approvedBudget);
@@ -1024,6 +1026,7 @@ export function parseWorkbookSheet(
         fiscalYear: effectiveFiscalYear,
         name: name || matchedExisting.name,
         budgetCategory: budgetCategory || matchedExisting.budgetCategory,
+        roadType: roadType || matchedExisting.roadType,
         meetingSession: meetingSession || matchedExisting.meetingSession,
         approvalYear: parsedApprovalYear ?? matchedExisting.approvalYear ?? effectiveFiscalYear,
         approvedBudget: approvedBudget ?? matchedExisting.approvedBudget,
@@ -1094,6 +1097,7 @@ export function parseWorkbookSheet(
         fiscalYear: effectiveFiscalYear,
         name,
         budgetCategory: budgetCategory || 'งบประมาณรายจ่าย',
+        roadType: roadType || undefined,
         meetingSession: meetingSession || undefined,
         approvalYear: parsedApprovalYear ?? effectiveFiscalYear,
         approvedBudget: approvedBudget ?? 0,

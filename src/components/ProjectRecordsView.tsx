@@ -25,9 +25,11 @@ import {
   Route,
   Map as MapIcon,
   List,
-  Loader2
+  Loader2,
+  RotateCcw
 } from 'lucide-react';
 import {
+  LocalRoadRecord,
   Project,
   ProjectArchiveRecord,
   ProjectArchiveAttachment,
@@ -44,6 +46,14 @@ import {
   formatDistanceThai,
   parseCoordPoint
 } from '../utils/mapGeometry';
+import { AdvancedFilterModal } from './AdvancedFilterModal';
+import {
+  AdvancedProjectFilterCriteria,
+  createEmptyAdvancedFilterCriteria,
+  evaluateAdvancedFilter
+} from '../utils/advancedProjectFilter';
+
+import type { PickerToolMode } from './CoordinatePickerMapModal';
 
 const LazyProjectLeafletMap = lazy(() =>
   import('./ProjectLeafletMap').then(m => ({ default: m.ProjectLeafletMap }))
@@ -55,12 +65,23 @@ const LazyCoordinatePickerMapModal = lazy(() =>
 interface ProjectRecordsViewProps {
   projects: Project[];
   repairRequests?: RepairRequest[];
+  localRoads?: LocalRoadRecord[];
+  focusedLocalRoadId?: string | null;
+  onClearFocusedLocalRoad?: () => void;
+  compareLocalRoadPair?: [string, string] | null;
+  onClearCompareLocalRoadPair?: () => void;
   availableYears: number[];
   selectedYear: string | number;
   onSelectYear: (yr: string | number) => void;
   currentUser: UserProfile;
   onSaveProjectRecord: (projectId: string, record: ProjectArchiveRecord) => void;
+  onSaveLocalRoad?: (road: LocalRoadRecord) => void;
+  onBatchUpdateLocalRoads?: (roads: LocalRoadRecord[], message?: string) => void;
   onOpenProjectDetail?: (project: Project) => void;
+  onMergePersonnelNames?: (
+    sourceRawNames: string[],
+    targetStandardName: string
+  ) => { updatedProjectsCount: number; updatedFieldsCount: number };
 }
 
 const PHOTO_STAGE_LABELS: Record<NonNullable<ProjectArchiveAttachment['photoStage']>, { label: string; badgeClass: string }> = {
@@ -202,12 +223,20 @@ export function tryParseCombinedLatLng(raw: string): { lat: string; lng: string 
 export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   projects,
   repairRequests = [],
+  localRoads = [],
+  focusedLocalRoadId = null,
+  onClearFocusedLocalRoad,
+  compareLocalRoadPair = null,
+  onClearCompareLocalRoadPair,
   availableYears,
   selectedYear,
   onSelectYear,
   currentUser,
   onSaveProjectRecord,
-  onOpenProjectDetail
+  onSaveLocalRoad,
+  onBatchUpdateLocalRoads,
+  onOpenProjectDetail,
+  onMergePersonnelNames
 }) => {
   const isAdmin = currentUser.role === 'admin';
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
@@ -216,9 +245,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   const [recordFilter, setRecordFilter] = useState<'all' | 'recorded' | 'unrecorded'>('all');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [pickerModalOpen, setPickerModalOpen] = useState<boolean>(false);
-  const [pickerInitialMode, setPickerInitialMode] = useState<
-    'startPoint' | 'endPoint' | 'signboardPoint' | 'routePath'
-  >('startPoint');
+  const [pickerInitialMode, setPickerInitialMode] = useState<PickerToolMode>('startPoint');
   const [isSnappingRoute, setIsSnappingRoute] = useState<boolean>(false);
 
   const toggleExpand = (projectId: string) => {
@@ -246,6 +273,21 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
     driveUrl?: string;
   } | null>(null);
 
+  const [isAdvancedFilterOpen, setIsAdvancedFilterOpen] = useState(false);
+  const [advancedCriteria, setAdvancedCriteria] = useState<AdvancedProjectFilterCriteria>(() =>
+    createEmptyAdvancedFilterCriteria()
+  );
+
+  const advancedEval = useMemo(
+    () => evaluateAdvancedFilter(projects, advancedCriteria),
+    [projects, advancedCriteria]
+  );
+
+  const advancedMatchedIdSet = useMemo(
+    () => new Set(advancedEval.results.map(r => r.project.id)),
+    [advancedEval.results]
+  );
+
   const categories = useMemo(() => {
     return Array.from(new Set(projects.map(p => p.budgetCategory).filter(Boolean))).sort((a, b) =>
       a.localeCompare(b, 'th')
@@ -267,10 +309,21 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
 
   const filteredProjects = useMemo(() => {
     return projects.filter(p => {
-      if (selectedYear !== 'all' && Number(p.fiscalYear) !== Number(selectedYear)) {
+      if (advancedEval.activeCount > 0 && !advancedMatchedIdSet.has(p.id)) {
         return false;
       }
-      if (selectedCategory !== 'all' && p.budgetCategory !== selectedCategory) {
+      if (
+        advancedCriteria.fiscalYears.length === 0 &&
+        selectedYear !== 'all' &&
+        Number(p.fiscalYear) !== Number(selectedYear)
+      ) {
+        return false;
+      }
+      if (
+        advancedCriteria.categories.length === 0 &&
+        selectedCategory !== 'all' &&
+        p.budgetCategory !== selectedCategory
+      ) {
         return false;
       }
       if (recordFilter === 'recorded' && !hasAnyArchiveData(p)) {
@@ -284,11 +337,22 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
         const matchName = p.name.toLowerCase().includes(q);
         const matchCode = (p.projectCode || '').toLowerCase().includes(q);
         const matchLoc = (p.location || '').toLowerCase().includes(q);
-        if (!matchName && !matchCode && !matchLoc) return false;
+        const matchRoadType = (p.roadType || '').toLowerCase().includes(q);
+        if (!matchName && !matchCode && !matchLoc && !matchRoadType) return false;
       }
       return true;
     });
-  }, [projects, selectedYear, selectedCategory, recordFilter, searchQuery]);
+  }, [
+    projects,
+    advancedEval.activeCount,
+    advancedMatchedIdSet,
+    advancedCriteria.fiscalYears.length,
+    advancedCriteria.categories.length,
+    selectedYear,
+    selectedCategory,
+    recordFilter,
+    searchQuery
+  ]);
 
   const openEditor = (project: Project) => {
     const existing = project.projectRecord;
@@ -613,8 +677,50 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
               <option value="recorded">บันทึกพิกัด/รูปภาพแล้ว</option>
               <option value="unrecorded">ยังไม่ได้บันทึกข้อมูล</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setIsAdvancedFilterOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                advancedEval.activeCount > 0
+                  ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700 shadow-2xs'
+                  : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-200'
+              }`}
+              title="ตัวกรองข้อมูลขั้นสูงแบบ Excel (แสดงผลลัพธ์บนแผนที่ทันที)"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>ตัวกรองขั้นสูง</span>
+              {advancedEval.activeCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-white text-emerald-800 text-[10px] font-bold tabular-nums">
+                  {advancedEval.activeCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Active Advanced Filter Chips Strip */}
+        {advancedEval.activeCount > 0 && (
+          <div className="px-3 py-1.5 bg-emerald-50/75 border-t border-emerald-100 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="font-bold text-emerald-900">ตัวกรองขั้นสูงบนแผนที่ ({filteredProjects.length} โครงการ):</span>
+            {advancedEval.activeChips.map(chip => (
+              <span
+                key={chip.key}
+                className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-semibold text-emerald-900"
+              >
+                {chip.label}
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={() => setAdvancedCriteria(createEmptyAdvancedFilterCriteria())}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition cursor-pointer ml-auto"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>ล้างตัวกรองขั้นสูง</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Map View (Lazy-Loaded Leaflet) or List View */}
@@ -630,8 +736,16 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
           <LazyProjectLeafletMap
             projects={filteredProjects}
             repairRequests={repairRequests}
+            localRoads={localRoads}
+            focusedLocalRoadId={focusedLocalRoadId}
+            onClearFocusedLocalRoad={onClearFocusedLocalRoad}
+            compareLocalRoadPair={compareLocalRoadPair}
+            onClearCompareLocalRoadPair={onClearCompareLocalRoadPair}
             isAdmin={isAdmin}
+            currentUserName={currentUser.displayName}
             onEditProjectRecord={openEditor}
+            onUpdateLocalRoad={onSaveLocalRoad}
+            onBatchUpdateLocalRoads={onBatchUpdateLocalRoads}
             onOpenProjectDetail={onOpenProjectDetail}
             getRouteUrl={p => getGoogleMapsRouteUrl(p.projectRecord?.startPoint, p.projectRecord?.endPoint)}
             getPointUrl={(lat, lng) => getGoogleMapsPointUrl(lat && lng ? { lat, lng } : undefined)}
@@ -1162,12 +1276,12 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setPickerInitialMode('routePath');
+                          setPickerInitialMode('editRoute');
                           setPickerModalOpen(true);
                         }}
                         className="font-bold text-sky-700 hover:underline cursor-pointer"
                       >
-                        ปรับแก้เส้นทาง
+                        ดึงลากแก้เส้นทาง (Hybrid)
                       </button>
                       <button
                         type="button"
@@ -1634,6 +1748,18 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
           />
         </Suspense>
       )}
+
+      {/* Advanced Conditional / Excel-style Filter Modal (Applies directly to Map & List) */}
+      <AdvancedFilterModal
+        isOpen={isAdvancedFilterOpen}
+        onClose={() => setIsAdvancedFilterOpen(false)}
+        projects={projects}
+        criteria={advancedCriteria}
+        onChangeCriteria={setAdvancedCriteria}
+        onApplyAndShowResults={() => setIsAdvancedFilterOpen(false)}
+        applyButtonLabel="แสดงผลบนแผนที่"
+        onMergePersonnelNames={onMergePersonnelNames}
+      />
     </div>
   );
 };

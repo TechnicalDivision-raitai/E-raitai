@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   FileSpreadsheet,
@@ -18,8 +18,9 @@ import {
   Filter,
   ListChecks
 } from 'lucide-react';
-import { Project, ProjectFilter, UserProfile } from '../types/project';
+import { DEFAULT_ROAD_TYPES, Project, ProjectFilter, ProjectStatus, UserProfile } from '../types/project';
 import { AdvancedFilterModal } from './AdvancedFilterModal';
+import { ExcelMultiSelectDropdown, DropdownOption } from './ExcelMultiSelectDropdown';
 import { FilteredResultsModal } from './FilteredResultsModal';
 import {
   AdvancedProjectFilterCriteria,
@@ -52,6 +53,10 @@ interface ProjectTableProps {
   fillableCount?: number;
   onOpenRenumberModal?: () => void;
   codeGapCount?: number;
+  onMergePersonnelNames?: (
+    sourceRawNames: string[],
+    targetStandardName: string
+  ) => { updatedProjectsCount: number; updatedFieldsCount: number };
 }
 
 type SortField = 'sequence' | 'fiscalYear' | 'name' | 'startDate' | 'endDate' | 'approvedBudget' | 'contractAmount';
@@ -118,7 +123,8 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
   onEnrichKnownData,
   fillableCount = 0,
   onOpenRenumberModal,
-  codeGapCount = 0
+  codeGapCount = 0,
+  onMergePersonnelNames
 }) => {
   const [sortField, setSortField] = useState<SortField>('fiscalYear');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
@@ -129,37 +135,182 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
     createEmptyAdvancedFilterCriteria()
   );
 
+  const [selectedYears, setSelectedYears] = useState<number[]>(() =>
+    filter.fiscalYear === 'all' ? [] : [Number(filter.fiscalYear)]
+  );
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() =>
+    filter.category === 'all' ? [] : [filter.category]
+  );
+  const [selectedRoadTypes, setSelectedRoadTypes] = useState<string[]>([]);
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() =>
+    filter.status === 'all' ? [] : [filter.status]
+  );
+
+  const lastSyncedYearRef = useRef(filter.fiscalYear);
+  const lastSyncedCatRef = useRef(filter.category);
+  const lastSyncedStatusRef = useRef(filter.status);
+
+  useEffect(() => {
+    if (filter.fiscalYear !== lastSyncedYearRef.current) {
+      lastSyncedYearRef.current = filter.fiscalYear;
+      setSelectedYears(filter.fiscalYear === 'all' ? [] : [Number(filter.fiscalYear)]);
+    }
+  }, [filter.fiscalYear]);
+
+  useEffect(() => {
+    if (filter.category !== lastSyncedCatRef.current) {
+      lastSyncedCatRef.current = filter.category;
+      setSelectedCategories(filter.category === 'all' ? [] : [filter.category]);
+    }
+  }, [filter.category]);
+
+  useEffect(() => {
+    if (filter.status !== lastSyncedStatusRef.current) {
+      lastSyncedStatusRef.current = filter.status;
+      setSelectedStatuses(filter.status === 'all' ? [] : [filter.status]);
+    }
+  }, [filter.status]);
+
+  const handleYearsChange = (vals: string[]) => {
+    const nums = vals.map(Number).filter(Boolean);
+    setSelectedYears(nums);
+    const nextGlobal: string | number = nums.length === 1 ? nums[0] : 'all';
+    lastSyncedYearRef.current = nextGlobal;
+    setFilter(prev => ({ ...prev, fiscalYear: nextGlobal }));
+  };
+
+  const handleCategoriesChange = (vals: string[]) => {
+    setSelectedCategories(vals);
+    const nextGlobal = vals.length === 1 ? vals[0] : 'all';
+    lastSyncedCatRef.current = nextGlobal;
+    setFilter(prev => ({ ...prev, category: nextGlobal }));
+  };
+
+  const handleRoadTypesChange = (vals: string[]) => {
+    setSelectedRoadTypes(vals);
+  };
+
+  const handleStatusesChange = (vals: string[]) => {
+    setSelectedStatuses(vals);
+    const nextGlobal = vals.length === 1 ? vals[0] : 'all';
+    lastSyncedStatusRef.current = nextGlobal;
+    setFilter(prev => ({ ...prev, status: nextGlobal }));
+  };
+
+  const handleResetAllToolbarFilters = () => {
+    setSelectedYears([]);
+    setSelectedCategories([]);
+    setSelectedRoadTypes([]);
+    setSelectedStatuses([]);
+    lastSyncedYearRef.current = 'all';
+    lastSyncedCatRef.current = 'all';
+    lastSyncedStatusRef.current = 'all';
+    setFilter({
+      fiscalYear: 'all',
+      category: 'all',
+      status: 'all',
+      searchQuery: ''
+    });
+  };
+
   const advancedEval = useMemo(
     () => evaluateAdvancedFilter(projects, advancedCriteria),
     [projects, advancedCriteria]
   );
 
+  const yearOptions = useMemo<DropdownOption[]>(() => {
+    const counts = new Map<number, number>();
+    projects.forEach(p => counts.set(p.fiscalYear, (counts.get(p.fiscalYear) || 0) + 1));
+    const allYears = Array.from(new Set([...availableYears, ...counts.keys()])).sort((a, b) => b - a);
+    return allYears.map(yr => ({
+      value: String(yr),
+      label: `พ.ศ. ${yr}`,
+      count: counts.get(yr) || 0
+    }));
+  }, [projects, availableYears]);
+
+  const categoryOptions = useMemo<DropdownOption[]>(() => {
+    const counts = new Map<string, number>();
+    projects.forEach(p => {
+      if (p.budgetCategory) {
+        counts.set(p.budgetCategory, (counts.get(p.budgetCategory) || 0) + 1);
+      }
+    });
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'th'))
+      .map(([value, count]) => ({ value, label: value, count }));
+  }, [projects]);
+
+  const roadTypeOptions = useMemo<DropdownOption[]>(() => {
+    const counts = new Map<string, number>();
+    let missingCount = 0;
+    projects.forEach(p => {
+      const rt = (p.roadType || '').trim();
+      if (rt) counts.set(rt, (counts.get(rt) || 0) + 1);
+      else missingCount += 1;
+    });
+    const defaultsSet = new Set<string>(DEFAULT_ROAD_TYPES);
+    const customTypes = Array.from(counts.keys())
+      .filter(rt => !defaultsSet.has(rt))
+      .sort((a, b) => a.localeCompare(b, 'th'));
+
+    const list: DropdownOption[] = [
+      ...DEFAULT_ROAD_TYPES.map(rt => ({ value: rt, label: rt, count: counts.get(rt) || 0 })),
+      ...customTypes.map(rt => ({ value: rt, label: rt, count: counts.get(rt) || 0 }))
+    ];
+    if (missingCount > 0) {
+      list.push({
+        value: '__NONE__',
+        label: '(ยังไม่ระบุประเภทถนน)',
+        count: missingCount,
+        italic: true
+      });
+    }
+    return list;
+  }, [projects]);
+
+  const statusOptions = useMemo<DropdownOption[]>(() => {
+    const counts = new Map<string, number>();
+    projects.forEach(p => counts.set(p.status, (counts.get(p.status) || 0) + 1));
+    return (Object.keys(STATUS_LABELS) as ProjectStatus[]).map(st => ({
+      value: st,
+      label: STATUS_LABELS[st],
+      count: counts.get(st) || 0
+    }));
+  }, [projects]);
+
   // Filter projects
   const filteredProjects = useMemo(() => {
     return projects.filter(p => {
-      if (filter.fiscalYear !== 'all' && p.fiscalYear !== Number(filter.fiscalYear)) {
+      if (selectedYears.length > 0 && !selectedYears.includes(p.fiscalYear)) {
         return false;
       }
-      if (filter.category !== 'all' && p.budgetCategory !== filter.category) {
+      if (selectedCategories.length > 0 && !selectedCategories.includes(p.budgetCategory)) {
         return false;
       }
-      if (filter.status !== 'all' && p.status !== filter.status) {
+      if (selectedRoadTypes.length > 0) {
+        const rt = (p.roadType || '').trim();
+        const matched = rt ? selectedRoadTypes.includes(rt) : selectedRoadTypes.includes('__NONE__');
+        if (!matched) return false;
+      }
+      if (selectedStatuses.length > 0 && !selectedStatuses.includes(p.status)) {
         return false;
       }
       if (filter.searchQuery.trim()) {
         const query = filter.searchQuery.toLowerCase().trim();
         const matchName = p.name.toLowerCase().includes(query);
         const matchCode = p.projectCode.toLowerCase().includes(query);
+        const matchRoadType = p.roadType?.toLowerCase().includes(query) ?? false;
         const matchContract = p.contractNo?.toLowerCase().includes(query) ?? false;
         const matchContractor = p.contractorName?.toLowerCase().includes(query) ?? false;
         const matchYear = p.fiscalYear.toString().includes(query);
-        if (!matchName && !matchCode && !matchContract && !matchContractor && !matchYear) {
+        if (!matchName && !matchCode && !matchRoadType && !matchContract && !matchContractor && !matchYear) {
           return false;
         }
       }
       return true;
     });
-  }, [projects, filter]);
+  }, [projects, selectedYears, selectedCategories, selectedRoadTypes, selectedStatuses, filter.searchQuery]);
 
   // Sort projects
   const sortedProjects = useMemo(() => {
@@ -212,12 +363,18 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
   };
 
   const categoryTitle = useMemo(() => {
-    if (filter.category === 'all') return 'รวมทุกหมวดงบประมาณ';
-    if (filter.category === 'งบประมาณรายจ่าย') return 'งบประมาณรายจ่ายประจำปี';
-    if (filter.category === 'เงินสะสม') return 'เงินสะสม (จ่ายขาด)';
-    if (filter.category === 'เงินอุดหนุนเฉพาะกิจ') return 'เงินอุดหนุนเฉพาะกิจ';
-    return filter.category;
-  }, [filter.category]);
+    if (selectedCategories.length === 0) return 'รวมทุกหมวดงบประมาณ';
+    if (selectedCategories.length === 1) {
+      const cat = selectedCategories[0];
+      if (cat === 'งบประมาณรายจ่าย') return 'งบประมาณรายจ่ายประจำปี';
+      if (cat === 'เงินสะสม') return 'เงินสะสม (จ่ายขาด)';
+      if (cat === 'เงินอุดหนุนเฉพาะกิจ') return 'เงินอุดหนุนเฉพาะกิจ';
+      return cat;
+    }
+    return selectedCategories.length <= 2
+      ? selectedCategories.join(' / ')
+      : `${selectedCategories.length} หมวดงบประมาณ`;
+  }, [selectedCategories]);
 
   const getBudgetCategoryBadgeClass = (category?: string): string => {
     const normalized = (category || '').trim();
@@ -352,9 +509,9 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {/* Search Input */}
-        <div className="relative">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -365,64 +522,47 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
           />
         </div>
 
-        {/* Fiscal Year */}
-        <div>
-          <select
-            value={filter.fiscalYear}
-            onChange={e =>
-              setFilter(prev => ({
-                ...prev,
-                fiscalYear: e.target.value === 'all' ? 'all' : Number(e.target.value)
-              }))
-            }
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-          >
-            <option value="all">ทุกปีงบประมาณ</option>
-            {availableYears.map(yr => (
-              <option key={yr} value={yr}>
-                ปีงบประมาณ พ.ศ. {yr}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Fiscal Year (Multi-select) */}
+        <ExcelMultiSelectDropdown
+          options={yearOptions}
+          selectedValues={selectedYears.map(String)}
+          onChange={handleYearsChange}
+          placeholder="ทุกปีงบประมาณ"
+          selectedPrefix="ปีงบประมาณ"
+          menuWidthClass="left-0 min-w-[220px]"
+        />
 
-        {/* Budget Category */}
-        <div>
-          <select
-            value={filter.category}
-            onChange={e => setFilter(prev => ({ ...prev, category: e.target.value }))}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-          >
-            <option value="all">ทุกหมวดงบประมาณ</option>
-            {Array.from(new Set(projects.map(p => p.budgetCategory).filter(Boolean)))
-              .sort((a, b) => a.localeCompare(b, 'th'))
-              .map(cat => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-          </select>
-        </div>
+        {/* Budget Category (Multi-select) */}
+        <ExcelMultiSelectDropdown
+          options={categoryOptions}
+          selectedValues={selectedCategories}
+          onChange={handleCategoriesChange}
+          placeholder="ทุกหมวดงบประมาณ"
+          selectedPrefix="หมวดงบ"
+          menuWidthClass="left-0 min-w-[230px]"
+        />
 
-        {/* Status */}
-        <div>
-          <select
-            value={filter.status}
-            onChange={e => setFilter(prev => ({ ...prev, status: e.target.value }))}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-          >
-            <option value="all">ทุกสถานะการดำเนินงาน</option>
-            <option value="not_started">ยังไม่เริ่มดำเนินการ</option>
-            <option value="procurement_tor">จัดทำ TOR/ราคากลาง</option>
-            <option value="contracted">ลงนามสัญญาแล้ว</option>
-            <option value="in_progress">อยู่ระหว่างดำเนินการ</option>
-            <option value="delivered">ส่งมอบงานแล้ว</option>
-            <option value="inspected">ตรวจรับแล้ว</option>
-            <option value="completed">แล้วเสร็จ/เบิกจ่ายแล้ว</option>
-            <option value="overdue">เกินกำหนดสัญญา</option>
-            <option value="cancelled">ยกเลิกโครงการ</option>
-          </select>
-        </div>
+        {/* Road Type (Multi-select) */}
+        <ExcelMultiSelectDropdown
+          options={roadTypeOptions}
+          selectedValues={selectedRoadTypes}
+          onChange={handleRoadTypesChange}
+          placeholder="ทุกประเภทถนน"
+          selectedPrefix="ประเภทถนน"
+          searchable
+          searchPlaceholder="ค้นหาประเภทถนน..."
+          menuWidthClass="left-0 min-w-[230px]"
+        />
+
+        {/* Status (Multi-select) */}
+        <ExcelMultiSelectDropdown
+          options={statusOptions}
+          selectedValues={selectedStatuses}
+          onChange={handleStatusesChange}
+          placeholder="ทุกสถานะการดำเนินงาน"
+          selectedPrefix="สถานะ"
+          menuWidthClass="right-0 min-w-[240px]"
+        />
       </div>
 
       {/* Main Table */}
@@ -545,15 +685,9 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                         <>
                           <p className="text-sm font-medium">ไม่พบข้อมูลโครงการตามเงื่อนไขที่ค้นหา</p>
                           <button
-                            onClick={() =>
-                              setFilter({
-                                fiscalYear: 'all',
-                                category: 'all',
-                                status: 'all',
-                                searchQuery: ''
-                              })
-                            }
-                            className="text-xs text-emerald-700 font-semibold hover:underline"
+                            type="button"
+                            onClick={handleResetAllToolbarFilters}
+                            className="text-xs text-emerald-700 font-semibold hover:underline cursor-pointer"
                           >
                             ล้างตัวกรองทั้งหมด
                           </button>
@@ -593,10 +727,15 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
 
                       {/* 3. ชื่อโครงการ */}
                       <td className="py-3.5 px-3.5 max-w-[330px]">
-                        <div className="flex items-center gap-1.5 mb-1">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
                           <span className="px-2 py-0.5 rounded-sm bg-slate-100 text-slate-600 font-mono text-xs font-semibold">
                             {p.projectCode}
                           </span>
+                          {p.roadType && (
+                            <span className="px-2 py-0.5 rounded-sm bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-semibold">
+                              {p.roadType}
+                            </span>
+                          )}
                         </div>
                         <button
                           onClick={() => onSelectProject(p, 1)}
@@ -840,6 +979,7 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
           setIsAdvancedFilterOpen(false);
           setIsFilteredResultsOpen(true);
         }}
+        onMergePersonnelNames={onMergePersonnelNames}
       />
 
       {/* Separate Filtered Results Modal */}

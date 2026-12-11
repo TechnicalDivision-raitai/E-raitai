@@ -40,7 +40,8 @@ import {
   CommitteeRemuneration,
   AttachmentFile,
   ProjectArchiveAttachment,
-  RAI_TAI_PERSONNEL
+  RAI_TAI_PERSONNEL,
+  DEFAULT_ROAD_TYPES
 } from '../types/project';
 import {
   formatCurrency,
@@ -120,6 +121,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [hasManualCodeEdit, setHasManualCodeEdit] = useState<boolean>(false);
   const [hasManualPrefixChoice, setHasManualPrefixChoice] = useState<boolean>(false);
   const [hasManualLocationEdit, setHasManualLocationEdit] = useState<boolean>(false);
+  const [hasManualRoadTypeEdit, setHasManualRoadTypeEdit] = useState<boolean>(false);
   const [coordPickerOpen, setCoordPickerOpen] = useState<boolean>(false);
   const [isSnappingRoad, setIsSnappingRoad] = useState<boolean>(false);
   const [hiddenSuggestions, setHiddenSuggestions] = useState<string[]>(() => {
@@ -139,10 +141,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   });
   const baselineDerivedRef = React.useRef<ProjectStatus>('not_started');
 
-  // Helper to normalize Thai names (collapse multiple spaces into a single space and trim)
+  // Helper to normalize Thai names (strip invisible chars, collapse spaces, and trim)
   const normalizeName = (name?: string | null): string => {
     if (!name) return '';
-    return name.replace(/\s+/g, ' ').trim();
+    return name
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
   };
 
   const hiddenSuggestionSet = React.useMemo(
@@ -195,6 +201,27 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     if (!roadName) return null;
     return `${roadName} ${DEFAULT_PROJECT_LOCATION}`;
   };
+
+  const inferRoadTypeFromProjectName = (projectName?: string | null): string | null => {
+    const text = (projectName || '').trim();
+    if (!text) return null;
+    if (/คสล\.?|คอนกรีตเสริมเหล็ก|ถนนคอนกรีต/.test(text)) return 'คสล.';
+    if (/หินคลุก/.test(text)) return 'หินคลุก';
+    if (/ลูกรัง/.test(text)) return 'ลูกรัง';
+    if (/ลาดยาง|แอสฟัลต์/.test(text)) return 'ลาดยาง (แอสฟัลต์)';
+    if (/บล็อกประสาน/.test(text)) return 'บล็อกประสาน';
+    if (/ท่อระบายน้ำ|รางระบายน้ำ|สะพาน/.test(text)) return 'ท่อระบายน้ำ/สะพาน';
+    return null;
+  };
+
+  const roadTypeSuggestions = React.useMemo(() => {
+    const set = new Set<string>(DEFAULT_ROAD_TYPES);
+    existingProjects.forEach(p => {
+      const rt = (p.roadType || '').trim();
+      if (rt) set.add(rt);
+    });
+    return Array.from(set);
+  }, [existingProjects]);
 
   // Detect project code prefix ('ถ.' for road, 'อ.' for building) from an existing code
   const detectPrefixFromCode = (code?: string | null): 'ถ.' | 'อ.' => {
@@ -673,6 +700,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       fiscalYear: nextYear,
       name: '',
       budgetCategory: 'งบประมาณรายจ่าย',
+      roadType: '',
       meetingSession: '',
       approvalYear: nextYear,
       approvedBudget: 0,
@@ -756,6 +784,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           fiscalYear: nextYear,
           name: '',
           budgetCategory: 'งบประมาณรายจ่าย',
+          roadType: '',
           meetingSession: '',
           approvalYear: nextYear,
           approvedBudget: 0,
@@ -816,6 +845,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setHasManualCodeEdit(Boolean(initialProject));
       setHasManualPrefixChoice(Boolean(initialProject));
       setHasManualLocationEdit(Boolean(initialProject));
+      setHasManualRoadTypeEdit(Boolean(initialProject));
       setLivePositionOverrides({});
       setLiveContractorOverrides({});
       setOpenDriveLinkTarget(null);
@@ -1698,6 +1728,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
     const baseFormData: Project = {
       ...formData,
+      roadType: (formData.roadType || '').trim() || undefined,
       torCommittees: cleanedTorCommittees,
       supervisors: cleanedSupervisors,
       supervisorName: buildSupervisorNameSummary(cleanedSupervisors),
@@ -2235,6 +2266,10 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       !initialProject && !hasManualLocationEdit
                         ? buildLocationFromProjectName(nextName) || DEFAULT_PROJECT_LOCATION
                         : null;
+                    const autoRoadType =
+                      !initialProject && !hasManualRoadTypeEdit
+                        ? inferRoadTypeFromProjectName(nextName)
+                        : null;
 
                     setFormData(prev => ({
                       ...prev,
@@ -2242,7 +2277,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       ...(nextCodePrefix
                         ? { projectCode: generateNextProjectCode(nextCodePrefix, prev.fiscalYear) }
                         : {}),
-                      ...(autoLocation !== null ? { location: autoLocation } : {})
+                      ...(autoLocation !== null ? { location: autoLocation } : {}),
+                      ...(autoRoadType !== null ? { roadType: autoRoadType } : {})
                     }));
                   }}
                   placeholder="เช่น โครงการก่อสร้างถนน คสล. สายหนองตาใกล้ หมู่ที่ 3"
@@ -2379,40 +2415,82 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    สถานที่ดำเนินโครงการ
-                  </label>
-                  {(() => {
-                    const suggestedLoc = buildLocationFromProjectName(formData.name);
-                    if (!suggestedLoc || suggestedLoc === formData.location.trim()) return null;
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHasManualLocationEdit(false);
-                          setFormData(prev => ({ ...prev, location: suggestedLoc }));
-                        }}
-                        className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition"
-                      >
-                        ดึงชื่อถนนจากชื่อโครงการ
-                      </button>
-                    );
-                  })()}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      สถานที่ดำเนินโครงการ
+                    </label>
+                    {(() => {
+                      const suggestedLoc = buildLocationFromProjectName(formData.name);
+                      if (!suggestedLoc || suggestedLoc === formData.location.trim()) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasManualLocationEdit(false);
+                            setFormData(prev => ({ ...prev, location: suggestedLoc }));
+                          }}
+                          className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition"
+                        >
+                          ดึงชื่อถนนจากชื่อโครงการ
+                        </button>
+                      );
+                    })()}
+                  </div>
+                  <input
+                    type="text"
+                    value={formData.location}
+                    onChange={e => {
+                      setHasManualLocationEdit(true);
+                      setFormData({ ...formData, location: e.target.value });
+                    }}
+                    placeholder="เช่น สายหนองตาใกล้ ต.ไร่ใต้ อ.พิบูลมังสาหาร จ.อุบลราชธานี"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    หากชื่อโครงการระบุสายถนน (เช่น สายหนองตาใกล้, สายพ่อฤทธิ์) ระบบจะดึงมาเติมให้อัตโนมัติพร้อม ต.ไร่ใต้ อ.พิบูลมังสาหาร จ.อุบลราชธานี
+                  </div>
                 </div>
-                <input
-                  type="text"
-                  value={formData.location}
-                  onChange={e => {
-                    setHasManualLocationEdit(true);
-                    setFormData({ ...formData, location: e.target.value });
-                  }}
-                  placeholder="เช่น สายหนองตาใกล้ ต.ไร่ใต้ อ.พิบูลมังสาหาร จ.อุบลราชธานี"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                />
-                <div className="text-[10px] text-slate-400 mt-0.5">
-                  หากชื่อโครงการระบุสายถนน (เช่น สายหนองตาใกล้, สายพ่อฤทธิ์) ระบบจะดึงมาเติมให้อัตโนมัติพร้อม ต.ไร่ใต้ อ.พิบูลมังสาหาร จ.อุบลราชธานี
+
+                <div className="sm:col-span-1">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      ประเภทถนน
+                    </label>
+                    {(() => {
+                      const inferred = inferRoadTypeFromProjectName(formData.name);
+                      if (!inferred || inferred === (formData.roadType || '').trim()) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasManualRoadTypeEdit(false);
+                            setFormData(prev => ({ ...prev, roadType: inferred }));
+                          }}
+                          className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition"
+                        >
+                          ใช้ &quot;{inferred}&quot;
+                        </button>
+                      );
+                    })()}
+                  </div>
+                  <AutoSuggestInput
+                    value={formData.roadType || ''}
+                    onChange={val => {
+                      setHasManualRoadTypeEdit(true);
+                      setFormData({ ...formData, roadType: val });
+                    }}
+                    suggestions={roadTypeSuggestions}
+                    minCharsToSuggest={0}
+                    openOnFocus
+                    showToggleButton
+                    placeholder="เลือกหรือพิมพ์เอง เช่น คสล., ลูกรัง..."
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  />
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    เลือกจากรายการ หรือพิมพ์ประเภทถนนอื่นๆ ได้เอง
+                  </div>
                 </div>
               </div>
 

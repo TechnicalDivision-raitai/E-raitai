@@ -124,7 +124,10 @@ export const UserManualModal: React.FC<UserManualModalProps> = () => {
       </div>
 
       {/* Google Apps Script (Code.gs) Canonical Repository Section */}
-      <div className="bg-white p-6 rounded-3xl border border-emerald-200/90 shadow-xs space-y-4 text-xs no-print">
+      <div
+        id="gas-code-section"
+        className="scroll-mt-6 bg-white p-6 rounded-3xl border border-emerald-200/90 shadow-xs space-y-4 text-xs no-print"
+      >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-start gap-3">
             <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-2xl shrink-0">
@@ -143,7 +146,7 @@ export const UserManualModal: React.FC<UserManualModalProps> = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                ศูนย์รวมโค้ด <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-slate-700">Code.gs</code> ฉบับสมบูรณ์ สามารถคัดลอกวางทับของเดิมได้ทันทีเมื่อมีการอัปเดตฟังก์ชันใหม่
+                ศูนย์รวมโค้ด <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-slate-700">Code.gs</code> เพียงจุดเดียวของระบบ (รองรับครบทุกเมนู: ทะเบียนโครงการ, คำร้องซ่อมแซม, ทะเบียนถนนท้องถิ่น, คิวสารบรรณ และ Google Drive)
               </p>
             </div>
           </div>
@@ -341,7 +344,7 @@ export const UserManualModal: React.FC<UserManualModalProps> = () => {
               },
               {
                 title: 'สำรองข้อมูล Google Sheet & Drive อัตโนมัติ',
-                desc: 'ซิงค์ข้อมูลทะเบียนโครงการ จัดระเบียบโฟลเดอร์แยกปีงบประมาณ > รหัสโครงการ และสั่งย้ายไฟล์ลงถังขยะ Drive ได้โดยตรง'
+                desc: 'ซิงค์ข้อมูลทะเบียนโครงการ คำร้องซ่อมแซม และทะเบียนถนนท้องถิ่น จัดระเบียบโฟลเดอร์แยกปีงบประมาณ > รหัสโครงการ และสั่งย้ายไฟล์ลงถังขยะ Drive ได้โดยตรง'
               }
             ].map((test, idx) => (
               <div key={idx} className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">

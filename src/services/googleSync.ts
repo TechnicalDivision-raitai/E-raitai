@@ -1,10 +1,11 @@
-import { Project, RepairRequest, SarabanQueueItem, SarabanQueueStatus } from '../types/project';
+import { LocalRoadRecord, Project, RepairRequest, SarabanQueueItem, SarabanQueueStatus } from '../types/project';
 
 export const DEFAULT_GOOGLE_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbzzWSWjjgNcPJ69Rvacq6uGZPE36RAO-JCpqwC6favyCPKjEpmNIjqjz7uEgdS6SGf5/exec';
 
 export const DEFAULT_SHEET_NAME = 'ทะเบียนโครงการ';
 export const DEFAULT_REPAIR_SHEET_NAME = 'ทะเบียนคำร้องซ่อมแซม';
+export const DEFAULT_LOCAL_ROAD_SHEET_NAME = 'ทะเบียนถนนท้องถิ่น';
 export const DEFAULT_DRIVE_FOLDER_ID = '1ipu4fVApRwLvi_jJlJaFSB_Mlsl5PU1X';
 export const DEFAULT_DRIVE_FOLDER_NAME = 'เอกสารโครงการกองช่าง_อบต.ไร่ใต้';
 
@@ -1154,6 +1155,183 @@ function handleTrashDriveFile_(payload) {
     });
   }
 }`;
+
+/**
+ * Fetch all local roads from Google Sheet (`ทะเบียนถนนท้องถิ่น`)
+ */
+export async function fetchLocalRoadsFromGoogleSheet(): Promise<{
+  success: boolean;
+  localRoads?: LocalRoadRecord[];
+  count?: number;
+  sheetExists?: boolean;
+  needsScriptUpdate?: boolean;
+  error?: string;
+}> {
+  const scriptUrl = DEFAULT_GOOGLE_SCRIPT_URL;
+
+  const parseRoadResponse = (result: any) => {
+    if (result && result.status === 'success' && Array.isArray(result.data)) {
+      return {
+        success: true,
+        localRoads: result.data as LocalRoadRecord[],
+        count: result.data.length,
+        sheetExists: result.sheetExists !== false
+      };
+    }
+    const msg = String(result?.message || result?.error || '');
+    if (msg.toLowerCase().includes('unknown') && msg.toLowerCase().includes('action')) {
+      return {
+        success: false,
+        needsScriptUpdate: true,
+        error: 'Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันซิงค์ทะเบียนถนนท้องถิ่น (getLocalRoads)'
+      };
+    }
+    return null;
+  };
+
+  try {
+    const params = new URLSearchParams({
+      action: 'getLocalRoads',
+      sheetName: DEFAULT_LOCAL_ROAD_SHEET_NAME,
+      t: String(Date.now())
+    });
+
+    const res = await fetch(`${scriptUrl}?${params.toString()}`, {
+      method: 'GET',
+      redirect: 'follow'
+    });
+
+    if (res.ok) {
+      const text = await res.text();
+      try {
+        const result = JSON.parse(text);
+        const parsed = parseRoadResponse(result);
+        if (parsed) return parsed;
+      } catch {
+        if (text.toLowerCase().includes('unknown') && text.toLowerCase().includes('action')) {
+          return {
+            success: false,
+            needsScriptUpdate: true,
+            error: 'Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันซิงค์ทะเบียนถนนท้องถิ่น (getLocalRoads)'
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('GET getLocalRoads failed, trying POST getLocalRoads...', err);
+  }
+
+  try {
+    const postRes = await fetch(scriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'getLocalRoads',
+        sheetName: DEFAULT_LOCAL_ROAD_SHEET_NAME
+      }),
+      redirect: 'follow'
+    });
+
+    if (postRes.ok) {
+      const text = await postRes.text();
+      try {
+        const result = JSON.parse(text);
+        const parsed = parseRoadResponse(result);
+        if (parsed) return parsed;
+      } catch {
+        if (text.toLowerCase().includes('unknown') && text.toLowerCase().includes('action')) {
+          return {
+            success: false,
+            needsScriptUpdate: true,
+            error: 'Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันซิงค์ทะเบียนถนนท้องถิ่น (getLocalRoads)'
+          };
+        }
+      }
+    }
+  } catch (postErr: any) {
+    return {
+      success: false,
+      error: `ไม่สามารถดึงข้อมูลทะเบียนถนนท้องถิ่นจาก Google Sheet ได้: ${postErr?.message || 'ข้อผิดพลาดเครือข่าย'}`
+    };
+  }
+
+  return {
+    success: false,
+    error: 'Google Sheet ส่งข้อมูลทะเบียนถนนท้องถิ่นกลับมาไม่ถูกต้อง'
+  };
+}
+
+/**
+ * Sync and save all local roads to Google Sheet (`ทะเบียนถนนท้องถิ่น`)
+ */
+export async function syncLocalRoadsToGoogleSheet(
+  localRoads: LocalRoadRecord[]
+): Promise<{
+  success: boolean;
+  count?: number;
+  needsScriptUpdate?: boolean;
+  error?: string;
+}> {
+  try {
+    const response = await fetch(DEFAULT_GOOGLE_SCRIPT_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify({
+        action: 'syncLocalRoads',
+        localRoads,
+        sheetName: DEFAULT_LOCAL_ROAD_SHEET_NAME,
+        timestamp: new Date().toISOString()
+      }),
+      redirect: 'follow'
+    });
+
+    if (response.ok) {
+      const text = await response.text();
+      try {
+        const json = JSON.parse(text);
+        if (json && json.status === 'success') {
+          return { success: true, count: json.count ?? localRoads.length };
+        }
+        const msg = String(json?.message || json?.error || '');
+        if (msg.toLowerCase().includes('unknown') && msg.toLowerCase().includes('action')) {
+          return {
+            success: false,
+            needsScriptUpdate: true,
+            error: 'Google Apps Script ยังไม่ได้ติดตั้งฟังก์ชันบันทึกทะเบียนถนนท้องถิ่น (syncLocalRoads)'
+          };
+        }
+        return { success: false, error: msg || 'Google Sheet ตอบกลับสถานะล้มเหลว' };
+      } catch {
+        return { success: false, error: 'รูปแบบผลลัพธ์จาก Google Apps Script ไม่ถูกต้อง' };
+      }
+    }
+    return { success: false, error: `HTTP ${response.status}: ${response.statusText}` };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: `ส่งข้อมูลทะเบียนถนนท้องถิ่นไป Google Sheet ล้มเหลว: ${err?.message || 'ข้อผิดพลาดเครือข่าย'}`
+    };
+  }
+}
+
+export const LOCAL_ROADS_GAS_SNIPPET = `// =========================================================================
+// ส่วนเสริม Google Apps Script สำหรับสำรองและซิงค์ "ทะเบียนถนนท้องถิ่น"
+// ชื่อแท็บชีตอัตโนมัติ: ทะเบียนถนนท้องถิ่น
+// =========================================================================
+// วิธีติดตั้งในไฟล์ Code.gs ของโปรเจกต์ Google Apps Script เดิม:
+// 1) ใน doGet(e) เพิ่ม:
+//    if (action === 'getLocalRoads') { return handleGetLocalRoads_((e && e.parameter) || {}); }
+//
+// 2) ใน doPost(e) เพิ่ม:
+//    if (action === 'getLocalRoads') { return handleGetLocalRoads_(payload); }
+//    if (action === 'syncLocalRoads' || action === 'saveLocalRoads') { return handleSyncLocalRoads_(payload); }
+//
+// 3) หรือคัดลอกโค้ดฉบับเต็ม v2.3.0 จากหน้า "คู่มือ & สรุปผลงาน" ไปวางทับ Code.gs แล้วกด
+//    Deploy > Manage deployments > แก้ไข > Version: New version > Deploy
+// =========================================================================`;
+
 
 
 
