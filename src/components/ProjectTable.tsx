@@ -409,30 +409,30 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
   return (
     <div className="space-y-3">
       {/* Table Toolbar */}
-      <div className="bg-white rounded-2xl px-4 py-3.5 sm:px-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold font-heading text-slate-900 flex items-center gap-2">
+      <div className="bg-white rounded-2xl px-4 py-3.5 sm:px-5 border border-slate-200/80 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg sm:text-xl font-bold font-heading text-slate-900 flex flex-wrap items-center gap-2 leading-snug">
             <span>ทะเบียนโครงการ — {categoryTitle}</span>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 whitespace-nowrap tabular-nums">
               พบ {sortedProjects.length} โครงการ
             </span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
             บัญชีรายชื่อโครงการก่อสร้างและบำรุงรักษา พร้อมสถานะสัญญาจ้างและงบประมาณ
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {/* Option 3: Re-number vacant project code gaps (Admin only, visible when gaps exist) */}
           {currentUser.role === 'admin' && onOpenRenumberModal && codeGapCount > 0 && (
             <button
               onClick={onOpenRenumberModal}
-              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs rounded-xl border border-amber-300 transition active:scale-95 shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs rounded-xl border border-amber-300 transition active:scale-95 shadow-xs whitespace-nowrap shrink-0"
               title="พบช่องว่างของรหัสโครงการ — คลิกเพื่อตรวจสอบและเลือกจัดเรียงรหัสใหม่ (พร้อมตัวอย่างก่อนยืนยัน)"
             >
-              <ListOrdered className="w-4 h-4 text-amber-700" />
+              <ListOrdered className="w-4 h-4 text-amber-700 shrink-0" />
               <span>จัดเรียงรหัสใหม่</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold tabular-nums">
                 ว่าง {codeGapCount}
               </span>
             </button>
@@ -442,12 +442,12 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
           {currentUser.role === 'admin' && onEnrichKnownData && fillableCount > 0 && (
             <button
               onClick={onEnrichKnownData}
-              className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold text-xs rounded-xl border border-teal-200 transition active:scale-95 shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold text-xs rounded-xl border border-teal-200 transition active:scale-95 shadow-xs whitespace-nowrap shrink-0"
               title="เติมตำแหน่งกรรมการ/ผู้ควบคุมงาน และข้อมูลผู้รับจ้าง จากข้อมูลที่เคยบันทึกไว้ (เว้นว่างสำหรับรายชื่อที่ไม่เคยบันทึก)"
             >
-              <UserCheck className="w-4 h-4 text-teal-600" />
+              <UserCheck className="w-4 h-4 text-teal-600 shrink-0" />
               <span>เติมตำแหน่ง/ผู้รับจ้าง</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-teal-700 text-white text-[10px] font-bold">
+              <span className="px-1.5 py-0.2 rounded-full bg-teal-700 text-white text-[10px] font-bold tabular-nums">
                 {fillableCount}
               </span>
             </button>
@@ -457,17 +457,17 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
           <button
             type="button"
             onClick={() => setIsAdvancedFilterOpen(true)}
-            className={`flex items-center gap-1.5 px-3 py-2 font-semibold text-xs rounded-xl border transition active:scale-95 shadow-xs cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-2 font-semibold text-xs rounded-xl border transition active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0 ${
               advancedEval.activeCount > 0
                 ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
                 : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-200'
             }`}
             title="ตัวกรองแบบมีเงื่อนไขและช่วงเวลา (คล้าย Filter ใน Excel)"
           >
-            <Filter className="w-4 h-4" />
+            <Filter className="w-4 h-4 shrink-0" />
             <span>ตัวกรองขั้นสูง</span>
             {advancedEval.activeCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-white text-emerald-800 text-[10px] font-bold">
+              <span className="px-1.5 py-0.2 rounded-full bg-white text-emerald-800 text-[10px] font-bold tabular-nums">
                 {advancedEval.activeCount}
               </span>
             )}
@@ -477,10 +477,10 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
             <button
               type="button"
               onClick={() => setIsFilteredResultsOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs rounded-xl border border-amber-300 transition active:scale-95 shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs rounded-xl border border-amber-300 transition active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0"
               title="เปิดหน้าต่างผลลัพธ์ตามเงื่อนไขที่กรองไว้"
             >
-              <ListChecks className="w-4 h-4 text-amber-700" />
+              <ListChecks className="w-4 h-4 text-amber-700 shrink-0" />
               <span>ผลลัพธ์ที่กรอง ({advancedEval.results.length})</span>
             </button>
           )}
@@ -488,10 +488,10 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
           {/* Export Excel Button */}
           <button
             onClick={() => exportProjectsToExcel(sortedProjects, `ทะเบียนโครงการ_${filter.fiscalYear}.xlsx`)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs rounded-xl border border-emerald-200 transition active:scale-95 shadow-xs"
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs rounded-xl border border-emerald-200 transition active:scale-95 shadow-xs whitespace-nowrap shrink-0"
             title="ส่งออกรายการที่กรองไว้เป็นไฟล์ Excel (.xlsx)"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>ส่งออก Excel</span>
           </button>
 

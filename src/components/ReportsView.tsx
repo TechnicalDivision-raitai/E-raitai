@@ -136,21 +136,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Control Panel (Hidden during print) */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
-        <div>
-          <h2 className="text-xl font-bold font-heading text-slate-900 flex items-center gap-2">
-            <FileText className="w-6 h-6 text-emerald-700" />
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold font-heading text-slate-900 flex items-center gap-2 leading-snug">
+            <FileText className="w-6 h-6 text-emerald-700 shrink-0" />
             <span>ระบบออกรายงานและสถิติกองช่าง</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             สร้างรายงานทางราชการ พิมพ์ออกเอกสาร PDF หรือส่งออกเป็นไฟล์ Excel/CSV
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {/* Year Selector */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-            <Calendar className="w-4 h-4 text-slate-500" />
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs whitespace-nowrap shrink-0">
+            <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
             <select
               value={selectedYear}
               onChange={e => setSelectedYear(e.target.value === 'all' ? 'all' : Number(e.target.value))}
@@ -168,18 +168,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           {/* Export Excel */}
           <button
             onClick={() => exportProjectsToExcel(reportProjects, `${reportTitles[reportType]}.xlsx`)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs rounded-xl border border-emerald-200 transition active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs rounded-xl border border-emerald-200 transition active:scale-95 whitespace-nowrap shrink-0"
           >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>ส่งออก Excel</span>
           </button>
 
           {/* Print Report */}
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs rounded-xl shadow-xs transition active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs rounded-xl shadow-xs transition active:scale-95 whitespace-nowrap shrink-0"
           >
-            <Printer className="w-4 h-4" />
+            <Printer className="w-4 h-4 shrink-0" />
             <span>พิมพ์รายงาน (Print / PDF)</span>
           </button>
         </div>

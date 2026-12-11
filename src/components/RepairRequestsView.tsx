@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Swal from 'sweetalert2';
 import {
   Plus,
@@ -38,7 +38,9 @@ interface RepairRequestsViewProps {
   onSaveRequest: (request: RepairRequest) => void;
   onDeleteRequest: (id: string) => void;
   onQuickStatusChange: (id: string, status: RepairRequestStatus) => void;
-  onOpenOnMap?: (request: RepairRequest) => void;
+  onOpenOnMap?: (request: RepairRequest, fromModal?: boolean) => void;
+  reopenDetailRequestId?: string | null;
+  onClearReopenDetailRequestId?: () => void;
   onOpenManual?: () => void;
   needsScriptUpdate?: boolean;
   syncError?: string | null;
@@ -66,6 +68,8 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
   onDeleteRequest,
   onQuickStatusChange,
   onOpenOnMap,
+  reopenDetailRequestId = null,
+  onClearReopenDetailRequestId,
   onOpenManual,
   needsScriptUpdate = false,
   syncError = null,
@@ -83,6 +87,12 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
   const [editingRequest, setEditingRequest] = useState<RepairRequest | null>(null);
   const [formInitialTab, setFormInitialTab] = useState<1 | 2>(1);
   const [detailRequestId, setDetailRequestId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!reopenDetailRequestId) return;
+    setDetailRequestId(reopenDetailRequestId);
+    onClearReopenDetailRequestId?.();
+  }, [reopenDetailRequestId, onClearReopenDetailRequestId]);
 
   const isAdmin = currentUser.role === 'admin';
   const canModify = isAdmin;
@@ -204,17 +214,17 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Page Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight leading-snug">
             ทะเบียนคำร้องและงานซ่อมแซมถนน
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
             รับคำร้องทุกข์/ร้องเรียนเกี่ยวกับถนนสาธารณะ ติดตามการลงพื้นที่สำรวจ และการดำเนินการแก้ไขปัญหาของกองช่าง อบต.ไร่ใต้
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -226,7 +236,7 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
             disabled={filteredRequests.length === 0}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-semibold transition whitespace-nowrap shrink-0"
           >
-            <Download className="w-4 h-4 text-slate-500" />
+            <Download className="w-4 h-4 text-slate-500 shrink-0" />
             <span>ส่งออก Excel</span>
           </button>
 
@@ -236,7 +246,7 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
               onClick={openCreateModal}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>บันทึกคำร้องใหม่</span>
             </button>
           )}
@@ -643,7 +653,7 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
                             {onOpenOnMap && req.locationLat?.trim() && req.locationLng?.trim() && (
                               <button
                                 type="button"
-                                onClick={() => onOpenOnMap(req)}
+                                onClick={() => onOpenOnMap(req, false)}
                                 title="ดูตำแหน่งในแผนที่สายทาง"
                                 className="p-1.5 rounded-lg text-sky-600 hover:text-sky-800 hover:bg-sky-50 transition cursor-pointer"
                               >
@@ -755,7 +765,7 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
                         {onOpenOnMap && req.locationLat?.trim() && req.locationLng?.trim() && (
                           <button
                             type="button"
-                            onClick={() => onOpenOnMap(req)}
+                            onClick={() => onOpenOnMap(req, false)}
                             title="ดูตำแหน่งในแผนที่สายทาง"
                             className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 cursor-pointer"
                           >
@@ -839,7 +849,7 @@ export const RepairRequestsView: React.FC<RepairRequestsViewProps> = ({
           onOpenOnMap
             ? req => {
                 setDetailRequestId(null);
-                onOpenOnMap(req);
+                onOpenOnMap(req, true);
               }
             : undefined
         }

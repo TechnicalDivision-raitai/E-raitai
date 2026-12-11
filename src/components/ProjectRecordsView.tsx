@@ -73,6 +73,9 @@ interface ProjectRecordsViewProps {
   onClearFocusedMapTarget?: () => void;
   compareLocalRoadPair?: [string, string] | null;
   onClearCompareLocalRoadPair?: () => void;
+  externalReturnLabel?: string;
+  onReturnFromExternalFocus?: () => void;
+  onClearExternalReturn?: () => void;
   availableYears: number[];
   selectedYear: string | number;
   onSelectYear: (yr: string | number) => void;
@@ -233,6 +236,9 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   onClearFocusedMapTarget,
   compareLocalRoadPair = null,
   onClearCompareLocalRoadPair,
+  externalReturnLabel,
+  onReturnFromExternalFocus,
+  onClearExternalReturn,
   availableYears,
   selectedYear,
   onSelectYear,
@@ -253,6 +259,7 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
   const [pickerInitialMode, setPickerInitialMode] = useState<PickerToolMode>('startPoint');
   const [isSnappingRoute, setIsSnappingRoute] = useState<boolean>(false);
   const [localMapFocusTarget, setLocalMapFocusTarget] = useState<FocusedMapTarget | null>(null);
+  const [listReturnProjectId, setListReturnProjectId] = useState<string | null>(null);
 
   const toggleExpand = (projectId: string) => {
     setExpandedIds(prev => ({ ...prev, [projectId]: !prev[projectId] }));
@@ -646,8 +653,8 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
         </div>
 
         {/* Filter Bar */}
-        <div className="px-3 py-2 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 bg-white">
-          <div className="relative flex-1">
+        <div className="px-3 py-2 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2 bg-white">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -764,6 +771,30 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
             }}
             compareLocalRoadPair={compareLocalRoadPair}
             onClearCompareLocalRoadPair={onClearCompareLocalRoadPair}
+            onReturnToDetail={
+              onReturnFromExternalFocus
+                ? () => {
+                    setLocalMapFocusTarget(null);
+                    setListReturnProjectId(null);
+                    onReturnFromExternalFocus();
+                  }
+                : listReturnProjectId
+                ? () => {
+                    const returnId = listReturnProjectId;
+                    setLocalMapFocusTarget(null);
+                    setListReturnProjectId(null);
+                    setExpandedIds(prev => ({ ...prev, [returnId]: true }));
+                    setViewMode('list');
+                  }
+                : undefined
+            }
+            returnToDetailLabel={
+              onReturnFromExternalFocus ? externalReturnLabel || 'กลับหน้ารายละเอียด' : 'กลับหน้ารายละเอียด'
+            }
+            onExitFocusMode={() => {
+              setListReturnProjectId(null);
+              onClearExternalReturn?.();
+            }}
             isAdmin={isAdmin}
             currentUserName={currentUser.displayName}
             onEditProjectRecord={openEditor}
@@ -912,7 +943,9 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  onClearExternalReturn?.();
                                   setLocalMapFocusTarget({ kind: 'project', id: project.id });
+                                  setListReturnProjectId(project.id);
                                   setViewMode('map');
                                 }}
                                 className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 bg-white px-2.5 py-1 rounded-lg border border-emerald-300 shadow-2xs transition cursor-pointer whitespace-nowrap"
@@ -1017,7 +1050,9 @@ export const ProjectRecordsView: React.FC<ProjectRecordsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  onClearExternalReturn?.();
                                   setLocalMapFocusTarget({ kind: 'project', id: project.id });
+                                  setListReturnProjectId(project.id);
                                   setViewMode('map');
                                 }}
                                 className="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"

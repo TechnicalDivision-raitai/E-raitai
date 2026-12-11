@@ -52,7 +52,9 @@ interface LocalRoadsViewProps {
   onBatchUpdateRoads?: (roads: LocalRoadRecord[], message?: string) => void;
   onDeleteRoad: (id: string) => void;
   onImportRoads: (roads: LocalRoadRecord[]) => void;
-  onOpenOnMap?: (road: LocalRoadRecord) => void;
+  onOpenOnMap?: (road: LocalRoadRecord, fromModal?: boolean) => void;
+  reopenRoadId?: string | null;
+  onClearReopenRoadId?: () => void;
   onCompareRoadsOnMap?: (roadAId: string, roadBId: string) => void;
   onOpenManual?: () => void;
   needsScriptUpdate?: boolean;
@@ -203,6 +205,8 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
   onDeleteRoad,
   onImportRoads,
   onOpenOnMap,
+  reopenRoadId = null,
+  onClearReopenRoadId,
   onCompareRoadsOnMap,
   onOpenManual,
   needsScriptUpdate = false,
@@ -227,6 +231,16 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
   const [editingRoad, setEditingRoad] = useState<LocalRoadRecord | null>(null);
   const [isBatchRouting, setIsBatchRouting] = useState(false);
   const [isOverlapModalOpen, setIsOverlapModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!reopenRoadId) return;
+    const targetRoad = roads.find(r => r.id === reopenRoadId);
+    if (targetRoad) {
+      setEditingRoad(targetRoad);
+      setModalOpen(true);
+    }
+    onClearReopenRoadId?.();
+  }, [reopenRoadId, roads, onClearReopenRoadId]);
 
   // Resizable & collapsible columns state
   const [colWidths, setColWidths] = useState<Record<RoadColumnKey, number>>(() => {
@@ -741,18 +755,18 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+      <div className="flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2 leading-snug">
             <Route className="w-5 h-5 text-blue-600 shrink-0" />
             <span>ทะเบียนถนน / ทางหลวงท้องถิ่น (อบต.ไร่ใต้)</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
             ข้อมูลสายทางทั้งหมด {roads.length} สายทาง (แสดงหน่วยหลักเป็น <strong>เมตร</strong> พร้อมรหัสระบบแยกรายการอัตโนมัติและสำรองบน Google Sheet)
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 2xl:justify-end">
           {isAdmin && (
             <>
               <input
@@ -765,10 +779,10 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
                 title="นำเข้าไฟล์ INF001 (.csv / .xlsx)"
               >
-                <Upload className="w-3.5 h-3.5 text-blue-600" />
+                <Upload className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>นำเข้า INF001</span>
               </button>
             </>
@@ -789,7 +803,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
             disabled={filteredRoads.length === 0}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>ส่งออก Excel</span>
           </button>
 
@@ -805,7 +819,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               title="ตรวจสอบสายทางที่มีพิกัดวิ่งทับซ้อนบนถนนเส้นเดียวกัน (แยกจากจุดตัดทางแยก)"
             >
               <GitCompareArrows
-                className={`w-3.5 h-3.5 ${
+                className={`w-3.5 h-3.5 shrink-0 ${
                   overlapSummary.unresolvedCount > 0 ? 'text-rose-600' : 'text-slate-500'
                 }`}
               />
@@ -820,13 +834,13 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               type="button"
               disabled={isBatchRouting}
               onClick={handleBatchAutoRoute}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-900 text-xs font-semibold transition cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-900 text-xs font-semibold transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               title="ดึงแนวถนนโค้งตามถนนจริงอัตโนมัติสำหรับสายทางที่มีพิกัดเริ่มต้น-สิ้นสุด"
             >
               {isBatchRouting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
               ) : (
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
               )}
               <span>ดึงแนวถนนอัตโนมัติ ({roadsReadyForAutoRoute.length})</span>
             </button>
@@ -837,10 +851,10 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               type="button"
               disabled={isSyncing}
               onClick={() => onPushSyncToCloud()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-900 text-xs font-semibold transition cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-900 text-xs font-semibold transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               title="บันทึกสำรองข้อมูลทะเบียนถนนทั้งหมดไปยังแท็บ ทะเบียนถนนท้องถิ่น ใน Google Sheet"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>สำรองขึ้น Google Sheet</span>
             </button>
           )}
@@ -852,9 +866,9 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
                 setEditingRoad(null);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>เพิ่มสายทางใหม่</span>
             </button>
           )}
@@ -934,15 +948,15 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
 
       {/* 4-Card KPI Strip */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-px bg-slate-200">
           <button
             type="button"
             onClick={() => {
               setRegistryFilter('all');
               setPage(1);
             }}
-            className={`p-4 text-left transition hover:bg-slate-50 cursor-pointer ${
-              registryFilter === 'all' ? 'bg-slate-50/90' : ''
+            className={`p-4 text-left transition cursor-pointer min-w-0 ${
+              registryFilter === 'all' ? 'bg-slate-50' : 'bg-white hover:bg-slate-50/80'
             }`}
           >
             <div className="text-xs font-medium text-slate-500">สายทางทั้งหมดในเขต อบต.</div>
@@ -960,8 +974,8 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               setRegistryFilter('registered');
               setPage(1);
             }}
-            className={`p-4 text-left transition hover:bg-blue-50/50 cursor-pointer ${
-              registryFilter === 'registered' ? 'bg-blue-50/60' : ''
+            className={`p-4 text-left transition cursor-pointer min-w-0 ${
+              registryFilter === 'registered' ? 'bg-blue-50/70' : 'bg-white hover:bg-blue-50/40'
             }`}
           >
             <div className="text-xs font-medium text-blue-700">มีทะเบียนทางหลวงท้องถิ่น</div>
@@ -979,8 +993,8 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               setRegistryFilter('unregistered');
               setPage(1);
             }}
-            className={`p-4 text-left transition hover:bg-slate-50 cursor-pointer ${
-              registryFilter === 'unregistered' ? 'bg-slate-100/70' : ''
+            className={`p-4 text-left transition cursor-pointer min-w-0 ${
+              registryFilter === 'unregistered' ? 'bg-slate-100' : 'bg-white hover:bg-slate-50'
             }`}
           >
             <div className="text-xs font-medium text-slate-600">ยังไม่มีทะเบียนทางหลวงท้องถิ่น</div>
@@ -998,8 +1012,8 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               setCoordFilter(prev => (prev === 'with_coords' ? 'all' : 'with_coords'));
               setPage(1);
             }}
-            className={`p-4 text-left transition hover:bg-emerald-50/40 cursor-pointer ${
-              coordFilter === 'with_coords' ? 'bg-emerald-50/60' : ''
+            className={`p-4 text-left transition cursor-pointer min-w-0 ${
+              coordFilter === 'with_coords' ? 'bg-emerald-50/70' : 'bg-white hover:bg-emerald-50/40'
             }`}
           >
             <div className="text-xs font-medium text-emerald-700">มีพิกัดแสดงบนแผนที่สายทาง</div>
@@ -1040,8 +1054,8 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
       )}
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col lg:flex-row items-stretch lg:items-center gap-2 shadow-2xs">
-        <div className="relative flex-1">
+      <div className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-col xl:flex-row items-stretch xl:items-center gap-2 shadow-2xs">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -1055,7 +1069,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <Filter className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
           <select
             value={registryFilter}
@@ -1510,7 +1524,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
                                 {onOpenOnMap && (
                                   <button
                                     type="button"
-                                    onClick={() => onOpenOnMap(road)}
+                                    onClick={() => onOpenOnMap(road, false)}
                                     className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                     title="เปิดดูสายทางนี้ในหน้าแผนที่สายทาง"
                                   >
@@ -1614,7 +1628,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
             ? road => {
                 setModalOpen(false);
                 setEditingRoad(null);
-                onOpenOnMap(road);
+                onOpenOnMap(road, true);
               }
             : undefined
         }

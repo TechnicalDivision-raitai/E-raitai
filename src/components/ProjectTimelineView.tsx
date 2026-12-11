@@ -406,19 +406,19 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Compact Top Bar */}
-      <div className="bg-white rounded-2xl px-5 py-4 border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold font-heading text-slate-900 flex items-center gap-2">
+      <div className="bg-white rounded-2xl px-5 py-4 border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold font-heading text-slate-900 flex items-center gap-2 leading-snug">
             <CalendarClock className="w-5 h-5 text-emerald-700 shrink-0" />
             <span>ระบบติดตามสถานะโครงการ (12 ขั้นตอน)</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
             แสดงภาพรวมทั้ง 12 ขั้นตอนในหน้าเดียว แยกตาม 4 ระยะการดำเนินงาน · คลิกแต่ละขั้นตอนเพื่อดูรายละเอียดได้ทันที
           </p>
         </div>
 
         {yearFilteredProjects.some(p => p.status === 'overdue') && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold shrink-0">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold whitespace-nowrap shrink-0 self-start lg:self-auto">
             <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
             <span>มีโครงการเกินกำหนดสัญญา</span>
           </div>

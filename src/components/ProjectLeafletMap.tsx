@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import Swal from 'sweetalert2';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Compass,
   Edit3,
@@ -71,6 +72,9 @@ interface ProjectLeafletMapProps {
   onClearFocusedMapTarget?: () => void;
   compareLocalRoadPair?: [string, string] | null;
   onClearCompareLocalRoadPair?: () => void;
+  onReturnToDetail?: () => void;
+  returnToDetailLabel?: string;
+  onExitFocusMode?: () => void;
   isAdmin: boolean;
   currentUserName?: string;
   onEditProjectRecord: (project: Project) => void;
@@ -158,6 +162,9 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
   onClearFocusedMapTarget,
   compareLocalRoadPair = null,
   onClearCompareLocalRoadPair,
+  onReturnToDetail,
+  returnToDetailLabel = 'กลับหน้ารายละเอียด',
+  onExitFocusMode,
   isAdmin,
   currentUserName,
   onEditProjectRecord,
@@ -517,6 +524,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
   const exitSingleFocusMode = () => {
     setSingleFocusTarget(null);
+    onExitFocusMode?.();
     window.setTimeout(() => {
       fitMapToAll();
     }, 60);
@@ -1472,9 +1480,22 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
                 </button>
               </>
             )}
+            {onReturnToDetail && (
+              <button
+                type="button"
+                onClick={onReturnToDetail}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{returnToDetailLabel}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setComparePairIds(null)}
+              onClick={() => {
+                setComparePairIds(null);
+                onExitFocusMode?.();
+              }}
               className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold inline-flex items-center gap-1 transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <X className="w-3.5 h-3.5" />
@@ -1500,7 +1521,17 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onReturnToDetail && (
+              <button
+                type="button"
+                onClick={onReturnToDetail}
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{returnToDetailLabel}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={exitSingleFocusMode}

@@ -95,6 +95,17 @@ const ALLOWED_TABS = new Set([
   'manual'
 ]);
 
+type MapReturnOrigin =
+  | {
+      kind: 'project_detail';
+      projectId: string;
+      fromTab: string;
+      detailTab: number;
+      previousFiscalYear: string | number;
+    }
+  | { kind: 'local_roads'; roadId?: string; reopenModal: boolean }
+  | { kind: 'repair_requests'; requestId?: string; reopenModal: boolean };
+
 export default function App() {
   const [projects, setProjects] = useState<Project[]>(() =>
     getStoredProjects().map(p => ({
@@ -108,6 +119,9 @@ export default function App() {
   const [localRoads, setLocalRoads] = useState<LocalRoadRecord[]>(() => getStoredLocalRoads());
   const [focusedMapTarget, setFocusedMapTarget] = useState<FocusedMapTarget | null>(null);
   const [compareLocalRoadPair, setCompareLocalRoadPair] = useState<[string, string] | null>(null);
+  const [mapReturnOrigin, setMapReturnOrigin] = useState<MapReturnOrigin | null>(null);
+  const [reopenLocalRoadId, setReopenLocalRoadId] = useState<string | null>(null);
+  const [reopenRepairRequestId, setReopenRepairRequestId] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => getStoredUser());
   const [currentTab, setCurrentTab] = useState<string>(() => {
     try {
@@ -1335,7 +1349,12 @@ export default function App() {
       {/* Sidebar Navigation (matching e-Saraban sidebar) */}
       <Sidebar
         currentTab={currentTab}
-        setCurrentTab={setCurrentTab}
+        setCurrentTab={tab => {
+          if (tab !== 'project_records') {
+            setMapReturnOrigin(null);
+          }
+          setCurrentTab(tab);
+        }}
         currentUser={currentUser}
         onOpenLoginModal={() => setIsLoginModalOpen(true)}
         onLogout={handleLogout}
@@ -1543,6 +1562,38 @@ export default function App() {
               onClearFocusedMapTarget={() => setFocusedMapTarget(null)}
               compareLocalRoadPair={compareLocalRoadPair}
               onClearCompareLocalRoadPair={() => setCompareLocalRoadPair(null)}
+              externalReturnLabel="กลับหน้ารายละเอียด"
+              onReturnFromExternalFocus={
+                mapReturnOrigin
+                  ? () => {
+                      const origin = mapReturnOrigin;
+                      setMapReturnOrigin(null);
+                      setFocusedMapTarget(null);
+                      setCompareLocalRoadPair(null);
+                      if (origin.kind === 'project_detail') {
+                        setFilter(prev => ({ ...prev, fiscalYear: origin.previousFiscalYear }));
+                        setCurrentTab(origin.fromTab);
+                        const targetProject =
+                          projects.find(item => item.id === origin.projectId) || null;
+                        if (targetProject) {
+                          setSelectedProjectForDetail(targetProject);
+                          setSelectedDetailTab(origin.detailTab || 8);
+                        }
+                      } else if (origin.kind === 'local_roads') {
+                        setCurrentTab('local_roads');
+                        if (origin.reopenModal && origin.roadId) {
+                          setReopenLocalRoadId(origin.roadId);
+                        }
+                      } else if (origin.kind === 'repair_requests') {
+                        setCurrentTab('repair_requests');
+                        if (origin.reopenModal && origin.requestId) {
+                          setReopenRepairRequestId(origin.requestId);
+                        }
+                      }
+                    }
+                  : undefined
+              }
+              onClearExternalReturn={() => setMapReturnOrigin(null)}
               availableYears={availableYears}
               selectedYear={filter.fiscalYear}
               onSelectYear={yr => setFilter(prev => ({ ...prev, fiscalYear: yr }))}
@@ -1567,13 +1618,21 @@ export default function App() {
               onBatchUpdateRoads={handleBatchUpdateLocalRoads}
               onDeleteRoad={handleDeleteLocalRoad}
               onImportRoads={handleImportLocalRoads}
-              onOpenOnMap={road => {
+              onOpenOnMap={(road, fromModal) => {
                 setCompareLocalRoadPair(null);
+                setMapReturnOrigin({
+                  kind: 'local_roads',
+                  roadId: road.id,
+                  reopenModal: Boolean(fromModal)
+                });
                 setFocusedMapTarget({ kind: 'local_road', id: road.id });
                 setCurrentTab('project_records');
               }}
+              reopenRoadId={reopenLocalRoadId}
+              onClearReopenRoadId={() => setReopenLocalRoadId(null)}
               onCompareRoadsOnMap={(roadAId, roadBId) => {
                 setFocusedMapTarget(null);
+                setMapReturnOrigin({ kind: 'local_roads', reopenModal: false });
                 setCompareLocalRoadPair([roadAId, roadBId]);
                 setCurrentTab('project_records');
               }}
@@ -1597,11 +1656,18 @@ export default function App() {
               onSaveRequest={handleSaveRepairRequest}
               onDeleteRequest={handleDeleteRepairRequest}
               onQuickStatusChange={handleQuickRepairStatusChange}
-              onOpenOnMap={req => {
+              onOpenOnMap={(req, fromModal) => {
                 setCompareLocalRoadPair(null);
+                setMapReturnOrigin({
+                  kind: 'repair_requests',
+                  requestId: req.id,
+                  reopenModal: Boolean(fromModal)
+                });
                 setFocusedMapTarget({ kind: 'repair', id: req.id });
                 setCurrentTab('project_records');
               }}
+              reopenDetailRequestId={reopenRepairRequestId}
+              onClearReopenDetailRequestId={() => setReopenRepairRequestId(null)}
               needsScriptUpdate={repairNeedsScriptUpdate}
               syncError={repairSyncError}
               isSyncing={repairSyncing}
@@ -1667,6 +1733,14 @@ export default function App() {
           setSelectedProjectForDetail(updated);
         }}
         onOpenOnMap={p => {
+          const prevYear = filter.fiscalYear;
+          setMapReturnOrigin({
+            kind: 'project_detail',
+            projectId: p.id,
+            fromTab: currentTab,
+            detailTab: 8,
+            previousFiscalYear: prevYear
+          });
           setSelectedProjectForDetail(null);
           setCompareLocalRoadPair(null);
           if (filter.fiscalYear !== 'all' && Number(filter.fiscalYear) !== Number(p.fiscalYear)) {
