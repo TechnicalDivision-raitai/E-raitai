@@ -28,6 +28,7 @@ import {
   parseCoordPoint,
   roundCoord
 } from '../utils/mapGeometry';
+import { formatRoadMeters } from '../utils/localRoadCsvParser';
 
 export type PickerToolMode =
   | 'startPoint'
@@ -48,6 +49,7 @@ interface CoordinatePickerMapModalProps {
   initialRoutePath?: [number, number][];
   initialMode?: PickerToolMode;
   hideSignboardTool?: boolean;
+  registeredLengthMeters?: number;
   onClose: () => void;
   onApply: (result: {
     startPoint?: ProjectCoordinatePoint;
@@ -111,6 +113,7 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
   initialRoutePath,
   initialMode = 'startPoint',
   hideSignboardTool = false,
+  registeredLengthMeters,
   onClose,
   onApply
 }) => {
@@ -706,6 +709,29 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
       : []
   );
 
+  const drawnMetersRounded = Math.round(distanceMeters);
+  const regMetersRounded =
+    registeredLengthMeters && Number.isFinite(registeredLengthMeters) && registeredLengthMeters > 0
+      ? Math.round(registeredLengthMeters)
+      : 0;
+  const diffMeters =
+    regMetersRounded > 0 && drawnMetersRounded > 0
+      ? drawnMetersRounded - regMetersRounded
+      : null;
+  const diffPercent =
+    diffMeters !== null && regMetersRounded > 0
+      ? (diffMeters / regMetersRounded) * 100
+      : null;
+  const absDiffPercent = diffPercent !== null ? Math.abs(diffPercent) : null;
+  const diffBadgeClass =
+    absDiffPercent === null
+      ? ''
+      : absDiffPercent <= 5 || Math.abs(diffMeters || 0) <= 50
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : absDiffPercent <= 15
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : 'bg-rose-50 text-rose-700 border-rose-200';
+
   const hasUnsavedRouteChanges = routeHistory.length > 0;
 
   const handleSaveAndApply = () => {
@@ -753,8 +779,14 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
               <MapPin className="w-4 h-4 text-emerald-300 shrink-0" />
               <span className="truncate">ปักหมุดพิกัด & ดึงลากแนวเส้นถนนบนแผนที่ (Hybrid)</span>
             </h3>
-            {projectTitle && (
-              <p className="text-xs text-emerald-100 truncate max-w-2xl">{projectTitle}</p>
+            {(projectTitle || regMetersRounded > 0) && (
+              <p className="text-xs text-emerald-100 truncate max-w-2xl">
+                {projectTitle}
+                {projectTitle && regMetersRounded > 0 ? ' · ' : ''}
+                {regMetersRounded > 0
+                  ? `ความยาวตามทะเบียน ${formatRoadMeters(regMetersRounded, true)}`
+                  : ''}
+              </p>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -1158,11 +1190,30 @@ export const CoordinatePickerMapModal: React.FC<CoordinatePickerMapModalProps> =
                 <strong className="text-indigo-700 tabular-nums">{routePts.length} จุด</strong>
               </span>
             )}
-            {distanceMeters > 0 && (
-              <span>
-                ความยาวเส้น:{' '}
-                <strong className="text-sky-700 tabular-nums">
-                  {formatDistanceThai(distanceMeters)}
+            {regMetersRounded > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-900">
+                <span>ความยาวที่ลงทะเบียน:</span>
+                <strong className="tabular-nums">{formatRoadMeters(regMetersRounded, true)}</strong>
+              </span>
+            )}
+            {drawnMetersRounded > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-900">
+                <span>{routePts.length >= 2 ? 'ความยาวที่วาด:' : 'ระยะเส้นตรงเริ่ม–สิ้นสุด:'}</span>
+                <strong className="tabular-nums">
+                  {formatRoadMeters(drawnMetersRounded, true)}
+                </strong>
+              </span>
+            )}
+            {diffMeters !== null && diffPercent !== null && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-semibold tabular-nums ${diffBadgeClass}`}
+                title="ส่วนต่างระหว่างความยาวเส้นทางบนแผนที่กับความยาวที่ลงทะเบียนไว้"
+              >
+                <span>ส่วนต่าง:</span>
+                <strong>
+                  {diffMeters > 0 ? '+' : ''}
+                  {diffMeters.toLocaleString('th-TH')} ม. ({diffPercent > 0 ? '+' : ''}
+                  {diffPercent.toFixed(1)}%)
                 </strong>
               </span>
             )}

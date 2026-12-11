@@ -791,6 +791,9 @@ export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
             initialRoutePath={form.routePath}
             initialMode={pickerInitialMode}
             hideSignboardTool={true}
+            registeredLengthMeters={
+              Number(form.totalLengthMeters) > 0 ? Number(form.totalLengthMeters) : surfaceSum
+            }
             onClose={() => setIsPickerOpen(false)}
             onApply={res => {
               setForm(prev =>

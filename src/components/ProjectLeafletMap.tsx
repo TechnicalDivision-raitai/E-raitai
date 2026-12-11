@@ -2220,6 +2220,7 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             initialRoutePath={editingLocalRoad.routePath}
             initialMode="editRoute"
             hideSignboardTool={true}
+            registeredLengthMeters={editingLocalRoad.totalLengthMeters}
             onClose={() => setEditingLocalRoad(null)}
             onApply={res => {
               onUpdateLocalRoad({
