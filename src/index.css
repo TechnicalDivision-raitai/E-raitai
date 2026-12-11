@@ -113,3 +113,18 @@
 .custom-table-scroll::-webkit-scrollbar-thumb:hover {
   background-color: #64748b;
 }
+
+@keyframes selected-route-dash-flow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.selected-route-flow-dash {
+  animation: selected-route-dash-flow 1.4s linear infinite;
+  pointer-events: none;
+}
+

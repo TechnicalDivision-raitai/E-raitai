@@ -101,11 +101,20 @@ function escapeHtml(raw?: string | null): string {
     .replace(/'/g, '&#39;');
 }
 
-function createPinIcon(colorHex: string, labelText: string, size: number = 20): L.DivIcon {
+function createPinIcon(
+  colorHex: string,
+  labelText: string,
+  size: number = 20,
+  highlighted: boolean = false
+): L.DivIcon {
   const height = Math.round(size * 1.3);
+  const shadow = highlighted
+    ? 'drop-shadow(0 0 6px rgba(250,204,21,0.95)) drop-shadow(0 2px 4px rgba(15,23,42,0.5))'
+    : 'drop-shadow(0 1.5px 3px rgba(15,23,42,0.38))';
+  const strokeWidth = highlighted ? '2.3' : '1.7';
   return L.divIcon({
     className: 'custom-leaflet-pin',
-    html: `<svg width="${size}" height="${height}" viewBox="0 0 28 36" style="display:block;overflow:visible;filter:drop-shadow(0 1.5px 3px rgba(15,23,42,0.38));"><path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.1 12.5 20.5 12.5 20.5S26.5 23.1 26.5 14C26.5 7.1 20.9 1.5 14 1.5z" fill="${colorHex}" stroke="#ffffff" stroke-width="1.7" /><text x="14" y="14" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Sarabun,sans-serif" font-size="12" font-weight="500">${labelText}</text></svg>`,
+    html: `<svg width="${size}" height="${height}" viewBox="0 0 28 36" style="display:block;overflow:visible;filter:${shadow};"><path d="M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 9.1 12.5 20.5 12.5 20.5S26.5 23.1 26.5 14C26.5 7.1 20.9 1.5 14 1.5z" fill="${colorHex}" stroke="#ffffff" stroke-width="${strokeWidth}" /><text x="14" y="14" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Sarabun,sans-serif" font-size="12" font-weight="600">${labelText}</text></svg>`,
     iconSize: [size, height],
     iconAnchor: [size / 2, height],
     tooltipAnchor: [0, -Math.round(height * 0.88)]
@@ -405,6 +414,16 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
     const featureGroup = L.featureGroup().addTo(map);
 
+    // Foreground panes so clicked/selected route and its pins always sit cleanly above all other routes
+    const selectedRoutePane = map.createPane('selectedRoutePane');
+    selectedRoutePane.style.zIndex = '465';
+    const selectedMarkerPane = map.createPane('selectedMarkerPane');
+    selectedMarkerPane.style.zIndex = '660';
+
+    map.on('click', () => {
+      setSelection(null);
+    });
+
     mapInstanceRef.current = map;
     baseLayersRef.current = {
       satellite: satelliteGroup,
@@ -426,6 +445,17 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
       featureGroupRef.current = null;
     };
   }, []);
+
+  // Recalculate Leaflet container dimensions when inspector drawer opens/closes (col-span-12 <-> col-span-8)
+  const hasSelectionDrawer = Boolean(selection);
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const t = window.setTimeout(() => {
+      map.invalidateSize({ animate: false });
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [hasSelectionDrawer]);
 
   // Switch Base Layer (Satellite / Google Hybrid / Street)
   useEffect(() => {
@@ -461,6 +491,31 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
     } else {
       map.setView(RAI_TAI_DEFAULT_CENTER, 13);
+    }
+  };
+
+  const fitSelectedEntryBounds = () => {
+    const map = mapInstanceRef.current;
+    if (!map || !selection) return;
+    const pts: [number, number][] = [];
+    if (selection.kind === 'local_road' && selectedLocalRoadEntry) {
+      pts.push(...selectedLocalRoadEntry.routeCoords);
+      if (selectedLocalRoadEntry.start) pts.push(selectedLocalRoadEntry.start);
+      if (selectedLocalRoadEntry.end) pts.push(selectedLocalRoadEntry.end);
+    } else if (selection.kind === 'project' && selectedProjectEntry) {
+      pts.push(...selectedProjectEntry.routeCoords);
+      if (selectedProjectEntry.start) pts.push(selectedProjectEntry.start);
+      if (selectedProjectEntry.end) pts.push(selectedProjectEntry.end);
+      if (selectedProjectEntry.signboard) pts.push(selectedProjectEntry.signboard);
+    } else if (selection.kind === 'repair' && selectedRepairEntry) {
+      pts.push(selectedRepairEntry.coord);
+    }
+    if (pts.length >= 2) {
+      map.invalidateSize({ animate: false });
+      map.fitBounds(L.latLngBounds(pts), { padding: [52, 52], maxZoom: 16 });
+    } else if (pts.length === 1) {
+      map.invalidateSize({ animate: false });
+      map.setView(pts[0], 17);
     }
   };
 
@@ -571,6 +626,15 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
     const map = mapInstanceRef.current;
     const group = featureGroupRef.current;
     if (!map || !group) return;
+
+    if (!map.getPane('selectedRoutePane')) {
+      const p = map.createPane('selectedRoutePane');
+      p.style.zIndex = '465';
+    }
+    if (!map.getPane('selectedMarkerPane')) {
+      const p = map.createPane('selectedMarkerPane');
+      p.style.zIndex = '660';
+    }
 
     group.clearLayers();
 
@@ -728,32 +792,59 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
               ${routeNote}
             </div>
           `;
-          const onSelectRoad = () => setSelection({ kind: 'local_road', id: road.id });
+          const onSelectRoad = (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e);
+            setSelection({ kind: 'local_road', id: road.id });
+          };
 
           if (routeCoords.length >= 2) {
+            const glow = L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#facc15',
+              weight: 16,
+              opacity: 0.55,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
             const casing = L.polyline(routeCoords, {
-              color: '#fef08a',
-              weight: 9,
-              opacity: 0.92,
+              pane: 'selectedRoutePane',
+              color: '#ffffff',
+              weight: 10.5,
+              opacity: 1,
               lineCap: 'round',
               lineJoin: 'round'
             }).addTo(group);
             const roadLine = L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
               color: lineColor,
-              weight: 5,
-              opacity: 0.98,
-              dashArray: hasSavedRoute || isPrimary ? undefined : '7 5',
+              weight: 6,
+              opacity: 1,
+              dashArray: hasSavedRoute || isPrimary ? undefined : '8 6',
               lineCap: 'round',
               lineJoin: 'round'
             }).addTo(group);
+            L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#fef08a',
+              weight: 2.2,
+              opacity: 0.92,
+              dashArray: '10 14',
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false,
+              className: 'selected-route-flow-dash'
+            }).addTo(group);
             roadLine.bindTooltip(tooltipHtml, { sticky: true, direction: 'top', opacity: 0.97 });
+            glow.on('click', onSelectRoad);
             casing.on('click', onSelectRoad);
             roadLine.on('click', onSelectRoad);
           }
 
           if (start) {
             const mStart = L.marker(start, {
-              icon: createPinIcon(lineColor, 'ท', 23)
+              pane: 'selectedMarkerPane',
+              zIndexOffset: 1000,
+              icon: createPinIcon(lineColor, 'ท', 27, true)
             }).addTo(group);
             mStart.bindTooltip(tooltipHtml, { direction: 'top', opacity: 0.97 });
             mStart.on('click', onSelectRoad);
@@ -761,7 +852,9 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
           if (end) {
             const mEnd = L.marker(end, {
-              icon: createPinIcon('#0ea5e9', 'ส', 21)
+              pane: 'selectedMarkerPane',
+              zIndexOffset: 1000,
+              icon: createPinIcon('#0ea5e9', 'ส', 25, true)
             }).addTo(group);
             mEnd.bindTooltip(tooltipHtml, { direction: 'top', opacity: 0.97 });
             mEnd.on('click', onSelectRoad);
@@ -774,27 +867,52 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           const visual = getStatusMapVisual(project.status);
           const isLinearRoute = routeCoords.length >= 2;
           const isBuilding = (project.projectCode || '').trim().startsWith('อ.');
-          const onSelect = () => setSelection({ kind: 'project', id: project.id });
+          const onSelect = (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e);
+            setSelection({ kind: 'project', id: project.id });
+          };
 
           if (isLinearRoute) {
+            const glow = L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#facc15',
+              weight: 16,
+              opacity: 0.52,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
             const casing = L.polyline(routeCoords, {
-              color: '#fef08a',
-              weight: 10,
-              opacity: 0.94,
+              pane: 'selectedRoutePane',
+              color: '#ffffff',
+              weight: 10.5,
+              opacity: 1,
               lineCap: 'round',
               lineJoin: 'round'
             }).addTo(group);
             const roadLine = L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
               color: visual.stroke,
-              weight: 6,
+              weight: 6.2,
               opacity: 1,
               lineCap: 'round',
               lineJoin: 'round'
+            }).addTo(group);
+            L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#ffffff',
+              weight: 2.2,
+              opacity: 0.88,
+              dashArray: '10 14',
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false,
+              className: 'selected-route-flow-dash'
             }).addTo(group);
             roadLine.bindTooltip(
               buildProjectTooltipHtml(project, visual, 'แนวสายทางโครงการ', distanceMeters),
               { sticky: true, direction: 'top', opacity: 0.97 }
             );
+            glow.on('click', onSelect);
             casing.on('click', onSelect);
             roadLine.on('click', onSelect);
           }
@@ -804,9 +922,11 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
               ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
               : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
             const startMarker = L.marker(start, {
+              pane: 'selectedMarkerPane',
+              zIndexOffset: 1000,
               icon: !isLinearRoute
-                ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', 26)
-                : createPinIcon('#10b981', 'ร', 24)
+                ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', 27, true)
+                : createPinIcon('#10b981', 'ร', 26, true)
             }).addTo(group);
             startMarker.bindTooltip(
               buildProjectTooltipHtml(
@@ -825,9 +945,11 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
               ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
               : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
             const endMarker = L.marker(end, {
+              pane: 'selectedMarkerPane',
+              zIndexOffset: 1000,
               icon: !isLinearRoute
-                ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', 26)
-                : createPinIcon('#f43f5e', 'ส', 24)
+                ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', 27, true)
+                : createPinIcon('#f43f5e', 'ส', 26, true)
             }).addTo(group);
             endMarker.bindTooltip(
               buildProjectTooltipHtml(
@@ -843,7 +965,9 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
           if (signboard) {
             const signMarker = L.marker(signboard, {
-              icon: createPinIcon('#9333ea', 'ป', 22)
+              pane: 'selectedMarkerPane',
+              zIndexOffset: 1000,
+              icon: createPinIcon('#9333ea', 'ป', 23, true)
             }).addTo(group);
             signMarker.bindTooltip(
               buildProjectTooltipHtml(project, visual, 'จุดติดตั้งป้ายแสดงโครงการ', 0),
@@ -856,7 +980,11 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
         const item = mappedRepairs.find(m => m.request.id === singleFocusTarget.id);
         if (item) {
           const { request, coord } = item;
-          const marker = L.marker(coord, { icon: createRepairPinIcon() }).addTo(group);
+          const marker = L.marker(coord, {
+            pane: 'selectedMarkerPane',
+            zIndexOffset: 1000,
+            icon: createRepairPinIcon()
+          }).addTo(group);
           const statusMeta = REPAIR_STATUS_META[request.status] || REPAIR_STATUS_META.received;
           marker.bindTooltip(
             `<div style="font-family:Sarabun,sans-serif;">
@@ -869,107 +997,182 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             </div>`,
             { direction: 'top' }
           );
-          marker.on('click', () => setSelection({ kind: 'repair', id: request.id }));
+          marker.on('click', e => {
+            L.DomEvent.stopPropagation(e);
+            setSelection({ kind: 'repair', id: request.id });
+          });
         }
       }
       return;
     }
 
+    const hasActiveSelection = Boolean(selection);
+
     if (showProjects) {
-      mappedProjects.forEach(item => {
+      // Draw unselected projects first (dimmed when another item is selected), then selected project on foreground pane
+      const orderedProjects = [...mappedProjects].sort((a, b) => {
+        const aSel = selection?.kind === 'project' && selection.id === a.project.id ? 1 : 0;
+        const bSel = selection?.kind === 'project' && selection.id === b.project.id ? 1 : 0;
+        return aSel - bSel;
+      });
+
+      orderedProjects.forEach(item => {
         const { project, start, end, signboard, routeCoords, distanceMeters } = item;
         const visual = getStatusMapVisual(project.status);
         const isSelected = selection?.kind === 'project' && selection.id === project.id;
+        const isDimmed = hasActiveSelection && !isSelected;
 
-      const isLinearRoute = routeCoords.length >= 2;
-      const isBuilding = (project.projectCode || '').trim().startsWith('อ.');
+        const isLinearRoute = routeCoords.length >= 2;
+        const isBuilding = (project.projectCode || '').trim().startsWith('อ.');
 
-      if (isLinearRoute) {
-        // White casing outline so roads stand out clearly over satellite imagery
-        const casing = L.polyline(routeCoords, {
-          color: isSelected ? '#fef08a' : '#ffffff',
-          weight: isSelected ? 10 : 7,
-          opacity: 0.92,
-          lineCap: 'round',
-          lineJoin: 'round'
-        }).addTo(group);
+        const onSelect = (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          setSelection({ kind: 'project', id: project.id });
+        };
 
-        const roadLine = L.polyline(routeCoords, {
-          color: visual.stroke,
-          weight: isSelected ? 6 : 4.5,
-          opacity: 1,
-          lineCap: 'round',
-          lineJoin: 'round'
-        }).addTo(group);
+        if (isLinearRoute) {
+          if (isSelected) {
+            const glow = L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#facc15',
+              weight: 18,
+              opacity: 0.6,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
+            glow.on('click', onSelect);
+          }
 
-        roadLine.bindTooltip(
-          buildProjectTooltipHtml(project, visual, 'แนวสายทางโครงการ', distanceMeters),
-          { sticky: true, direction: 'top', opacity: 0.97 }
-        );
+          // White casing outline so roads stand out clearly over satellite imagery
+          const casing = L.polyline(routeCoords, {
+            pane: isSelected ? 'selectedRoutePane' : 'overlayPane',
+            color: '#ffffff',
+            weight: isSelected ? 11.5 : isDimmed ? 5 : 7,
+            opacity: isSelected ? 1 : isDimmed ? 0.24 : 0.92,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }).addTo(group);
 
-        const onSelect = () => setSelection({ kind: 'project', id: project.id });
-        casing.on('click', onSelect);
-        roadLine.on('click', onSelect);
-      }
+          const roadLine = L.polyline(routeCoords, {
+            pane: isSelected ? 'selectedRoutePane' : 'overlayPane',
+            color: visual.stroke,
+            weight: isSelected ? 6.5 : isDimmed ? 2.8 : 4.5,
+            opacity: isSelected ? 1 : isDimmed ? 0.28 : 1,
+            lineCap: 'round',
+            lineJoin: 'round'
+          }).addTo(group);
 
-      if (start) {
-        const singleSpotLabel = isBuilding
-          ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
-          : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
-        const startMarker = L.marker(start, {
-          icon: !isLinearRoute
-            ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', isSelected ? 26 : 21)
-            : createPinIcon('#10b981', 'ร', isSelected ? 24 : 20)
-        }).addTo(group);
-        startMarker.bindTooltip(
-          buildProjectTooltipHtml(
-            project,
-            visual,
-            !isLinearRoute ? singleSpotLabel : 'จุดเริ่มต้นโครงการ',
-            isLinearRoute ? distanceMeters : 0
-          ),
-          { direction: 'top', opacity: 0.97 }
-        );
-        startMarker.on('click', () => setSelection({ kind: 'project', id: project.id }));
-      }
+          if (isSelected) {
+            L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#ffffff',
+              weight: 2.2,
+              opacity: 0.9,
+              dashArray: '10 14',
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false,
+              className: 'selected-route-flow-dash'
+            }).addTo(group);
+          }
 
-      if (end) {
-        const singleEndLabel = isBuilding
-          ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
-          : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
-        const endMarker = L.marker(end, {
-          icon: !isLinearRoute
-            ? createPinIcon(visual.stroke, isBuilding ? 'อ' : 'จ', isSelected ? 26 : 21)
-            : createPinIcon('#f43f5e', 'ส', isSelected ? 24 : 20)
-        }).addTo(group);
-        endMarker.bindTooltip(
-          buildProjectTooltipHtml(
-            project,
-            visual,
-            !isLinearRoute ? singleEndLabel : 'จุดสิ้นสุดโครงการ',
-            isLinearRoute ? distanceMeters : 0
-          ),
-          { direction: 'top', opacity: 0.97 }
-        );
-        endMarker.on('click', () => setSelection({ kind: 'project', id: project.id }));
-      }
+          roadLine.bindTooltip(
+            buildProjectTooltipHtml(project, visual, 'แนวสายทางโครงการ', distanceMeters),
+            { sticky: true, direction: 'top', opacity: 0.97 }
+          );
+
+          const onSelectLine = (e: L.LeafletMouseEvent) => {
+            roadLine.closeTooltip();
+            onSelect(e);
+          };
+          casing.on('click', onSelectLine);
+          roadLine.on('click', onSelectLine);
+        }
+
+        if (start) {
+          const singleSpotLabel = isBuilding
+            ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
+            : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
+          const startMarker = L.marker(start, {
+            pane: isSelected ? 'selectedMarkerPane' : 'markerPane',
+            zIndexOffset: isSelected ? 1000 : 0,
+            opacity: isDimmed ? 0.4 : 1,
+            icon: !isLinearRoute
+              ? createPinIcon(
+                  visual.stroke,
+                  isBuilding ? 'อ' : 'จ',
+                  isSelected ? 28 : isDimmed ? 17 : 21,
+                  isSelected
+                )
+              : createPinIcon('#10b981', 'ร', isSelected ? 27 : isDimmed ? 16 : 20, isSelected)
+          }).addTo(group);
+          startMarker.bindTooltip(
+            buildProjectTooltipHtml(
+              project,
+              visual,
+              !isLinearRoute ? singleSpotLabel : 'จุดเริ่มต้นโครงการ',
+              isLinearRoute ? distanceMeters : 0
+            ),
+            { direction: 'top', opacity: 0.97 }
+          );
+          startMarker.on('click', onSelect);
+        }
+
+        if (end) {
+          const singleEndLabel = isBuilding
+            ? 'ที่ตั้งโครงการก่อสร้างอาคาร/สิ่งปลูกสร้าง (พิกัดจุดเดียว)'
+            : 'จุดดำเนินการ / ซ่อมแซมเฉพาะจุด (พิกัดจุดเดียว)';
+          const endMarker = L.marker(end, {
+            pane: isSelected ? 'selectedMarkerPane' : 'markerPane',
+            zIndexOffset: isSelected ? 1000 : 0,
+            opacity: isDimmed ? 0.4 : 1,
+            icon: !isLinearRoute
+              ? createPinIcon(
+                  visual.stroke,
+                  isBuilding ? 'อ' : 'จ',
+                  isSelected ? 28 : isDimmed ? 17 : 21,
+                  isSelected
+                )
+              : createPinIcon('#f43f5e', 'ส', isSelected ? 27 : isDimmed ? 16 : 20, isSelected)
+          }).addTo(group);
+          endMarker.bindTooltip(
+            buildProjectTooltipHtml(
+              project,
+              visual,
+              !isLinearRoute ? singleEndLabel : 'จุดสิ้นสุดโครงการ',
+              isLinearRoute ? distanceMeters : 0
+            ),
+            { direction: 'top', opacity: 0.97 }
+          );
+          endMarker.on('click', onSelect);
+        }
 
         if (showSignboards && signboard) {
           const signMarker = L.marker(signboard, {
-            icon: createPinIcon('#9333ea', 'ป', isSelected ? 22 : 18)
+            pane: isSelected ? 'selectedMarkerPane' : 'markerPane',
+            zIndexOffset: isSelected ? 1000 : 0,
+            opacity: isDimmed ? 0.4 : 1,
+            icon: createPinIcon('#9333ea', 'ป', isSelected ? 24 : isDimmed ? 15 : 18, isSelected)
           }).addTo(group);
           signMarker.bindTooltip(
             buildProjectTooltipHtml(project, visual, 'จุดติดตั้งป้ายแสดงโครงการ', 0),
             { direction: 'top', opacity: 0.97 }
           );
-          signMarker.on('click', () => setSelection({ kind: 'project', id: project.id }));
+          signMarker.on('click', onSelect);
         }
       });
     }
 
     if (showRepairs) {
       mappedRepairs.forEach(({ request, coord }) => {
-        const marker = L.marker(coord, { icon: createRepairPinIcon() }).addTo(group);
+        const isSelected = selection?.kind === 'repair' && selection.id === request.id;
+        const isDimmed = hasActiveSelection && !isSelected;
+        const marker = L.marker(coord, {
+          pane: isSelected ? 'selectedMarkerPane' : 'markerPane',
+          zIndexOffset: isSelected ? 1000 : 0,
+          opacity: isDimmed ? 0.45 : 1,
+          icon: createRepairPinIcon()
+        }).addTo(group);
         const statusMeta = REPAIR_STATUS_META[request.status] || REPAIR_STATUS_META.received;
         marker.bindTooltip(
           `<div style="font-family:Sarabun,sans-serif;">
@@ -978,13 +1181,24 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           </div>`,
           { direction: 'top' }
         );
-        marker.on('click', () => setSelection({ kind: 'repair', id: request.id }));
+        marker.on('click', e => {
+          L.DomEvent.stopPropagation(e);
+          setSelection({ kind: 'repair', id: request.id });
+        });
       });
     }
 
     if (showLocalRoads) {
-      mappedLocalRoads.forEach(({ road, start, end, routeCoords, routeDistanceMeters }) => {
+      // Draw unselected local roads first (dimmed when a road/project is clicked), then selected road on foreground pane
+      const orderedLocalRoads = [...mappedLocalRoads].sort((a, b) => {
+        const aSel = selection?.kind === 'local_road' && selection.id === a.road.id ? 1 : 0;
+        const bSel = selection?.kind === 'local_road' && selection.id === b.road.id ? 1 : 0;
+        return aSel - bSel;
+      });
+
+      orderedLocalRoads.forEach(({ road, start, end, routeCoords, routeDistanceMeters }) => {
         const isSelected = selection?.kind === 'local_road' && selection.id === road.id;
+        const isDimmed = hasActiveSelection && !isSelected;
         const isPrimary = road.roadClass === 'หลัก';
         const lineColor = isPrimary ? '#4338ca' : '#2563eb';
         const hasSavedRoute = Boolean(road.routePath && road.routePath.length >= 2);
@@ -1008,32 +1222,71 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
             ${routeNote}
           </div>
         `;
-        const onSelectRoad = () => setSelection({ kind: 'local_road', id: road.id });
+        const onSelectRoad = (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          setSelection({ kind: 'local_road', id: road.id });
+        };
 
         if (routeCoords.length >= 2) {
+          if (isSelected) {
+            const glow = L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#facc15',
+              weight: 18,
+              opacity: 0.65,
+              lineCap: 'round',
+              lineJoin: 'round'
+            }).addTo(group);
+            glow.on('click', onSelectRoad);
+          }
+
           const casing = L.polyline(routeCoords, {
-            color: isSelected ? '#fef08a' : '#ffffff',
-            weight: isSelected ? 8 : 5.5,
-            opacity: 0.85,
+            pane: isSelected ? 'selectedRoutePane' : 'overlayPane',
+            color: '#ffffff',
+            weight: isSelected ? 11.5 : isDimmed ? 4.2 : 5.5,
+            opacity: isSelected ? 1 : isDimmed ? 0.24 : 0.85,
             lineCap: 'round',
             lineJoin: 'round'
           }).addTo(group);
           const roadLine = L.polyline(routeCoords, {
-            color: lineColor,
-            weight: isSelected ? 5 : 3.4,
-            opacity: 0.92,
+            pane: isSelected ? 'selectedRoutePane' : 'overlayPane',
+            color: isSelected ? (isPrimary ? '#4f46e5' : '#1d4ed8') : lineColor,
+            weight: isSelected ? 6.5 : isDimmed ? 2.4 : 3.4,
+            opacity: isSelected ? 1 : isDimmed ? 0.25 : 0.92,
             dashArray: hasSavedRoute || isPrimary ? undefined : '7 5',
             lineCap: 'round',
             lineJoin: 'round'
           }).addTo(group);
+
+          if (isSelected) {
+            L.polyline(routeCoords, {
+              pane: 'selectedRoutePane',
+              color: '#fef08a',
+              weight: 2.3,
+              opacity: 0.95,
+              dashArray: '10 14',
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false,
+              className: 'selected-route-flow-dash'
+            }).addTo(group);
+          }
+
           roadLine.bindTooltip(tooltipHtml, { sticky: true, direction: 'top', opacity: 0.97 });
-          casing.on('click', onSelectRoad);
-          roadLine.on('click', onSelectRoad);
+          const onSelectLine = (e: L.LeafletMouseEvent) => {
+            roadLine.closeTooltip();
+            onSelectRoad(e);
+          };
+          casing.on('click', onSelectLine);
+          roadLine.on('click', onSelectLine);
         }
 
         if (start) {
           const mStart = L.marker(start, {
-            icon: createPinIcon(lineColor, 'ท', isSelected ? 22 : 17)
+            pane: isSelected ? 'selectedMarkerPane' : 'markerPane',
+            zIndexOffset: isSelected ? 1000 : 0,
+            opacity: isDimmed ? 0.38 : 1,
+            icon: createPinIcon(lineColor, 'ท', isSelected ? 28 : isDimmed ? 14 : 17, isSelected)
           }).addTo(group);
           mStart.bindTooltip(tooltipHtml, { direction: 'top', opacity: 0.97 });
           mStart.on('click', onSelectRoad);
@@ -1041,7 +1294,10 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
 
         if (end) {
           const mEnd = L.marker(end, {
-            icon: createPinIcon('#0ea5e9', 'ส', isSelected ? 20 : 15)
+            pane: isSelected ? 'selectedMarkerPane' : 'markerPane',
+            zIndexOffset: isSelected ? 1000 : 0,
+            opacity: isDimmed ? 0.38 : 1,
+            icon: createPinIcon('#0ea5e9', 'ส', isSelected ? 26 : isDimmed ? 13 : 15, isSelected)
           }).addTo(group);
           mEnd.bindTooltip(tooltipHtml, { direction: 'top', opacity: 0.97 });
           mEnd.on('click', onSelectRoad);
@@ -1070,20 +1326,26 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
           const halo = L.polyline(seg, {
             color: '#fef08a',
             weight: 11,
-            opacity: 0.9,
+            opacity: hasActiveSelection ? 0.28 : 0.9,
             lineCap: 'round',
             lineJoin: 'round'
           }).addTo(group);
           const crimson = L.polyline(seg, {
             color: '#dc2626',
             weight: 5.5,
-            opacity: 0.95,
+            opacity: hasActiveSelection ? 0.34 : 0.95,
             lineCap: 'round',
             lineJoin: 'round'
           }).addTo(group);
           crimson.bindTooltip(overlapTooltip, { sticky: true, direction: 'top', opacity: 0.97 });
-          halo.on('click', () => focusComparePair([pair.roadA.id, pair.roadB.id]));
-          crimson.on('click', () => focusComparePair([pair.roadA.id, pair.roadB.id]));
+          halo.on('click', e => {
+            L.DomEvent.stopPropagation(e);
+            focusComparePair([pair.roadA.id, pair.roadB.id]);
+          });
+          crimson.on('click', e => {
+            L.DomEvent.stopPropagation(e);
+            focusComparePair([pair.roadA.id, pair.roadB.id]);
+          });
         });
       });
     }
@@ -1633,6 +1895,29 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
                 <span className="text-slate-600">{selectedProjectEntry.project.budgetCategory}</span>
               </div>
 
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={fitSelectedEntryBounds}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  <span>ซูมพอดีสายนี้</span>
+                </button>
+                {!singleFocusTarget && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      focusSingleTarget({ kind: 'project', id: selectedProjectEntry.project.id })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Eye className="w-3 h-3" />
+                    <span>แสดงเฉพาะสายนี้</span>
+                  </button>
+                )}
+              </div>
+
               <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-2 text-xs">
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500 shrink-0">สถานที่:</span>
@@ -1952,6 +2237,29 @@ export const ProjectLeafletMap: React.FC<ProjectLeafletMapProps> = ({
                 <span className="px-2 py-0.5 rounded-md font-mono text-[11px] bg-slate-100 text-slate-600">
                   ลำดับที่ {selectedLocalRoadEntry.road.sequenceNo}
                 </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={fitSelectedEntryBounds}
+                  className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  <span>ซูมพอดีสายนี้</span>
+                </button>
+                {!singleFocusTarget && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      focusSingleTarget({ kind: 'local_road', id: selectedLocalRoadEntry.road.id })
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Eye className="w-3 h-3" />
+                    <span>แสดงเฉพาะสายนี้</span>
+                  </button>
+                )}
               </div>
 
               <div className="bg-blue-50/50 rounded-xl p-3 border border-blue-200/80 space-y-2 text-xs">
