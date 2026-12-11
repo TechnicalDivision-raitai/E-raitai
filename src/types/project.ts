@@ -382,7 +382,7 @@ export interface LocalRoadRecord {
   localOrg: string;           // อปท.
   roadName: string;           // ชื่อถนน (เช่น สายคำม่วง - คำปลิง)
   hasRegistry: boolean;       // ทะเบียนทางหลวงท้องถิ่น (มี / ไม่มี)
-  highwayCode: string;        // เลขรหัสทางหลวงท้องถิ่น (เช่น อบ.ถ.๑๘๗-๐๑๐, แก้ไขภายหลังได้และซ้ำได้โดยไม่ทับกัน)
+  highwayCode: string;        // เลขรหัสทางหลวงท้องถิ่น (เช่น อบ.ถ.187-010, แก้ไขภายหลังได้และซ้ำได้โดยไม่ทับกัน)
   roadClass: string;          // ประเภทสายทาง (หลัก / รอง / อื่นๆ)
   villageType?: string;       // ประเภทหมู่บ้าน/ชุมชน
   villageName?: string;       // ชื่อหมู่บ้าน/ชุมชน

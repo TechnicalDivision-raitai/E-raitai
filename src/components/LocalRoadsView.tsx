@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Swal from 'sweetalert2';
 import {
   AlertTriangle,
+  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   CloudOff,
@@ -29,11 +30,14 @@ import { LocalRoadRecord, LocalRoadSurfaceMeters, UserProfile } from '../types/p
 import {
   ROAD_SURFACE_META,
   exportLocalRoadsToExcel,
+  filterRegisteredLocalRoads,
   formatRoadMeters,
   getRoadSurfaceTags,
   hasRoadCoordinates,
+  isRegisteredLocalRoadWithCode,
   normalizeRoadSearchText,
-  parseLocalRoadsFile
+  parseLocalRoadsFile,
+  resequenceLocalRoadsByHighwayCode
 } from '../utils/localRoadCsvParser';
 import { fetchOsrmRoadRoute, parseNumericLatLng } from '../utils/mapGeometry';
 import {
@@ -52,6 +56,8 @@ interface LocalRoadsViewProps {
   onBatchUpdateRoads?: (roads: LocalRoadRecord[], message?: string) => void;
   onDeleteRoad: (id: string) => void;
   onImportRoads: (roads: LocalRoadRecord[]) => void;
+  onPruneUnregisteredRoads?: () => void;
+  onResequenceByCode?: () => void;
   onOpenOnMap?: (road: LocalRoadRecord, fromModal?: boolean) => void;
   reopenRoadId?: string | null;
   onClearReopenRoadId?: () => void;
@@ -204,6 +210,8 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
   onBatchUpdateRoads,
   onDeleteRoad,
   onImportRoads,
+  onPruneUnregisteredRoads,
+  onResequenceByCode,
   onOpenOnMap,
   reopenRoadId = null,
   onClearReopenRoadId,
@@ -288,7 +296,7 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
     canScrollRight: false
   });
 
-  // Detect duplicate highwayCodes (like อบ.ถ.๑๘๗-๐๐๗)
+  // Detect duplicate highwayCodes (like อบ.ถ.187-007)
   const duplicateHighwayCodeMap = useMemo(() => {
     const counts = new Map<string, number>();
     roads.forEach(r => {
@@ -583,25 +591,54 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
         return;
       }
 
-      const regCnt = parsed.filter(r => r.hasRegistry).length;
-      const result = await Swal.fire({
-        icon: 'question',
-        title: `พบข้อมูลสายทาง ${parsed.length} สายทาง`,
-        html: `<div class="text-xs text-slate-600 space-y-1 text-left">
-          <div>• มีทะเบียนทางหลวงท้องถิ่น: <b>${regCnt}</b> สายทาง</div>
-          <div>• ไม่มีทะเบียนฯ: <b>${parsed.length - regCnt}</b> สายทาง</div>
-          <div>• ระบบจะแปลงระยะทางเป็น <b>เมตร (ม.)</b> อัตโนมัติ และอัปเดตตามลำดับ/รหัส ID โดยไม่ทับสายทางที่รหัสซ้ำกัน</div>
-        </div>`,
-        showCancelButton: true,
-        confirmButtonColor: '#2563eb',
-        cancelButtonColor: '#64748b',
-        confirmButtonText: 'นำเข้าและบันทึก',
-        cancelButtonText: 'ยกเลิก'
-      });
+      const regWithCode = parsed.filter(isRegisteredLocalRoadWithCode);
+      const nonRegCount = parsed.length - regWithCode.length;
 
-      if (result.isConfirmed) {
-        onImportRoads(parsed);
-        setPage(1);
+      if (nonRegCount > 0 && regWithCode.length > 0) {
+        const result = await Swal.fire({
+          icon: 'question',
+          title: `พบข้อมูลสายทาง ${parsed.length} สายทาง`,
+          html: `<div class="text-xs text-slate-600 space-y-1.5 text-left">
+            <div>• มีทะเบียนและรหัสทางหลวงแล้ว: <b class="text-blue-700">${regWithCode.length}</b> สายทาง</div>
+            <div>• ยังไม่มีทะเบียน / ไม่มีรหัสทางหลวง: <b class="text-slate-700">${nonRegCount}</b> สายทาง</div>
+            <div class="pt-1 text-slate-500">แนะนำให้เลือกนำเข้าเฉพาะสายทางที่มีทะเบียนและรหัสทางหลวง เพื่อลดสายทางทับซ้อนที่ยังไม่ลงทะเบียน</div>
+          </div>`,
+          showCancelButton: true,
+          showDenyButton: true,
+          confirmButtonColor: '#2563eb',
+          denyButtonColor: '#475569',
+          cancelButtonColor: '#94a3b8',
+          confirmButtonText: `นำเข้าเฉพาะที่มีทะเบียนและรหัส (${regWithCode.length} สาย)`,
+          denyButtonText: `นำเข้าทั้งหมด (${parsed.length} สาย)`,
+          cancelButtonText: 'ยกเลิก'
+        });
+
+        if (result.isConfirmed) {
+          onImportRoads(regWithCode);
+          setPage(1);
+        } else if (result.isDenied) {
+          onImportRoads(parsed);
+          setPage(1);
+        }
+      } else {
+        const result = await Swal.fire({
+          icon: 'question',
+          title: `พบข้อมูลสายทาง ${parsed.length} สายทาง`,
+          html: `<div class="text-xs text-slate-600 space-y-1 text-left">
+            <div>• มีทะเบียนและรหัสทางหลวงแล้ว: <b>${regWithCode.length}</b> สายทาง</div>
+            <div>• ระบบจะแปลงระยะทางเป็น <b>เมตร (ม.)</b> อัตโนมัติ และอัปเดตตามลำดับ/รหัส ID โดยไม่ทับสายทางที่รหัสซ้ำกัน</div>
+          </div>`,
+          showCancelButton: true,
+          confirmButtonColor: '#2563eb',
+          cancelButtonColor: '#64748b',
+          confirmButtonText: 'นำเข้าและบันทึก',
+          cancelButtonText: 'ยกเลิก'
+        });
+
+        if (result.isConfirmed) {
+          onImportRoads(parsed);
+          setPage(1);
+        }
       }
     } catch (err) {
       console.error('Import local roads error:', err);
@@ -762,7 +799,10 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
             <span>ทะเบียนถนน / ทางหลวงท้องถิ่น (อบต.ไร่ใต้)</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-            ข้อมูลสายทางทั้งหมด {roads.length} สายทาง (แสดงหน่วยหลักเป็น <strong>เมตร</strong> พร้อมรหัสระบบแยกรายการอัตโนมัติและสำรองบน Google Sheet)
+            {kpi.unregistered === 0
+              ? `เฉพาะสายทางที่มีทะเบียนและรหัสทางหลวงแล้ว ${roads.length} สายทาง`
+              : `ข้อมูลสายทางทั้งหมด ${roads.length} สายทาง`}{' '}
+            (แสดงหน่วยหลักเป็น <strong>เมตร</strong> พร้อมรหัสระบบแยกรายการอัตโนมัติและสำรองบน Google Sheet)
           </p>
         </div>
 
@@ -1002,7 +1042,9 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
               {kpi.unregistered.toLocaleString('th-TH')} <span className="text-xs font-semibold text-slate-500">สาย</span>
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5">
-              คลิกเพื่อกรองเฉพาะสายทางที่ยังไม่มีทะเบียน
+              {kpi.unregistered === 0
+                ? 'คัดกรองออกแล้ว (เก็บเฉพาะสายมีรหัสทางหลวง)'
+                : 'คลิกเพื่อกรองเฉพาะสายทางที่ยังไม่มีทะเบียน'}
             </div>
           </button>
 
@@ -1026,6 +1068,46 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Optional On-Demand Cleanup Strip if any unregistered/no-code roads remain */}
+      {isAdmin && onPruneUnregisteredRoads && filterRegisteredLocalRoads(roads).removedCount > 0 && (
+        <div className="bg-amber-50/90 border border-amber-200 rounded-xl px-4 py-2.5 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              พบสายทางที่ยังไม่ลงทะเบียนหรือยังไม่มีรหัสทางหลวง{' '}
+              <b>{filterRegisteredLocalRoads(roads).removedCount}</b> สายทาง
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const { kept, removedCount } = filterRegisteredLocalRoads(roads);
+              const confirm = await Swal.fire({
+                icon: 'warning',
+                title: 'เก็บเฉพาะสายทางที่มีทะเบียนและรหัสทางหลวง?',
+                html: `<div class="text-xs text-slate-600 text-left space-y-1">
+                  <div>• คงไว้: <b class="text-blue-700">${kept.length}</b> สายทาง (มีทะเบียนและรหัสทางหลวงแล้ว)</div>
+                  <div>• ตัดออก: <b class="text-rose-700">${removedCount}</b> สายทาง (ยังไม่ลงทะเบียน / ไม่มีรหัส)</div>
+                </div>`,
+                showCancelButton: true,
+                confirmButtonColor: '#2563eb',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'ยืนยันคัดกรองและซิงค์',
+                cancelButtonText: 'ยกเลิก'
+              });
+              if (confirm.isConfirmed) {
+                onPruneUnregisteredRoads();
+                setRegistryFilter('all');
+                setPage(1);
+              }
+            }}
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            เก็บเฉพาะสายที่มีทะเบียนและรหัสทางหลวง
+          </button>
+        </div>
+      )}
 
       {/* Duplicate HighwayCode Info Strip (if any duplicate codes exist) */}
       {duplicateHighwayCodeMap.size > 0 && (
@@ -1141,6 +1223,33 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && onResequenceByCode && resequenceLocalRoadsByHighwayCode(roads).changed && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const confirm = await Swal.fire({
+                    icon: 'question',
+                    title: 'เรียงลำดับ / ID ใหม่ตามรหัสทางหลวง?',
+                    text: 'ระบบจะเรียงลำดับสายทาง (#1, #2, ...) และปรับรหัสระบบ (road-001, road-002, ...) ใหม่ตามรหัสทางหลวงท้องถิ่น พร้อมรักษาข้อมูลแนวถนนและการตรวจสอบไว้ครบถ้วน',
+                    showCancelButton: true,
+                    confirmButtonColor: '#2563eb',
+                    cancelButtonColor: '#64748b',
+                    confirmButtonText: 'ยืนยันเรียงใหม่และซิงค์',
+                    cancelButtonText: 'ยกเลิก'
+                  });
+                  if (confirm.isConfirmed) {
+                    onResequenceByCode();
+                    setPage(1);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap"
+                title="จัดเรียงลำดับและ ID ใหม่ตามรหัสทางหลวงท้องถิ่น"
+              >
+                <ArrowUpDown className="w-3 h-3 shrink-0" />
+                <span>เรียงลำดับ/ID ตามรหัสทางหลวง</span>
+              </button>
+            )}
+
             {/* Column size presets (ย่อ / มาตรฐาน / ขยาย) */}
             <div
               className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]"
@@ -1544,14 +1653,6 @@ export const LocalRoadsView: React.FC<LocalRoadsViewProps> = ({
                                   </a>
                                 )}
                               </div>
-                              {road.routePath && road.routePath.length >= 2 && (
-                                <span
-                                  className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-semibold whitespace-nowrap"
-                                  title={`มีแนวถนนบันทึกแล้ว (${road.routePath.length} จุด)`}
-                                >
-                                  มีแนวถนน
-                                </span>
-                              )}
                             </div>
                           ) : (
                             <span className="text-[10px] text-slate-400 inline-flex items-center gap-0.5 whitespace-nowrap">

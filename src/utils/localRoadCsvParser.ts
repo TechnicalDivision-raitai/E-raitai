@@ -104,13 +104,155 @@ export function hasRoadCoordinates(road: LocalRoadRecord): boolean {
   return hasStart || hasEnd;
 }
 
+export function isRegisteredLocalRoadWithCode(road: LocalRoadRecord): boolean {
+  return Boolean(road.hasRegistry && String(road.highwayCode || '').trim() !== '');
+}
+
+export function filterRegisteredLocalRoads(roads: LocalRoadRecord[]): {
+  kept: LocalRoadRecord[];
+  removedCount: number;
+} {
+  const keptRaw = roads.filter(isRegisteredLocalRoadWithCode);
+  const keptIds = new Set(keptRaw.map(r => r.id));
+  const kept = keptRaw.map(r => {
+    if (!r.clearedOverlaps || r.clearedOverlaps.length === 0) return r;
+    const filteredClearances = r.clearedOverlaps.filter(c => keptIds.has(c.otherRoadId));
+    if (filteredClearances.length === r.clearedOverlaps.length) return r;
+    return {
+      ...r,
+      clearedOverlaps: filteredClearances
+    };
+  });
+  return {
+    kept,
+    removedCount: roads.length - kept.length
+  };
+}
+
+export function compareRoadsByHighwayCode(a: LocalRoadRecord, b: LocalRoadRecord): number {
+  const codeA = toArabicDigits(a.highwayCode || '').replace(/\s+/g, ' ').trim();
+  const codeB = toArabicDigits(b.highwayCode || '').replace(/\s+/g, ' ').trim();
+  if (codeA && !codeB) return -1;
+  if (!codeA && codeB) return 1;
+  if (codeA !== codeB) {
+    const cmp = codeA.localeCompare(codeB, 'th', { numeric: true });
+    if (cmp !== 0) return cmp;
+  }
+  const nameA = normalizeRoadSearchText(a.roadName);
+  const nameB = normalizeRoadSearchText(b.roadName);
+  if (nameA !== nameB) {
+    const nameCmp = nameA.localeCompare(nameB, 'th', { numeric: true });
+    if (nameCmp !== 0) return nameCmp;
+  }
+  const seqDiff = (a.sequenceNo || 0) - (b.sequenceNo || 0);
+  if (seqDiff !== 0) return seqDiff;
+  return (a.id || '').localeCompare(b.id || '');
+}
+
+export function resequenceLocalRoadsByHighwayCode(roads: LocalRoadRecord[]): {
+  resequenced: LocalRoadRecord[];
+  changed: boolean;
+} {
+  const sorted = [...roads].sort(compareRoadsByHighwayCode);
+  const oldIdToNewId = new Map<string, string>();
+  const padWidth = Math.max(3, String(sorted.length).length);
+
+  sorted.forEach((road, idx) => {
+    const newId = `road-${String(idx + 1).padStart(padWidth, '0')}`;
+    oldIdToNewId.set(road.id, newId);
+  });
+
+  let changed = false;
+  const resequenced = sorted.map((road, idx) => {
+    const newSeq = idx + 1;
+    const newId = `road-${String(newSeq).padStart(padWidth, '0')}`;
+    const orig = roads[idx];
+    if (!orig || orig.id !== newId || orig.sequenceNo !== newSeq || road.id !== newId || road.sequenceNo !== newSeq) {
+      changed = true;
+    }
+    const remappedClearances = road.clearedOverlaps?.map(c => {
+      const mappedOther = oldIdToNewId.get(c.otherRoadId) || c.otherRoadId;
+      if (mappedOther !== c.otherRoadId) changed = true;
+      return { ...c, otherRoadId: mappedOther };
+    });
+    return {
+      ...road,
+      id: newId,
+      sequenceNo: newSeq,
+      ...(remappedClearances ? { clearedOverlaps: remappedClearances } : {})
+    };
+  });
+
+  return { resequenced, changed };
+}
+
+export function normalizeLocalRoadToArabic(road: LocalRoadRecord): {
+  road: LocalRoadRecord;
+  changed: boolean;
+} {
+  let changed = false;
+  const convertStr = (val?: string) => {
+    if (typeof val !== 'string') return val;
+    const next = toArabicDigits(val);
+    if (next !== val) changed = true;
+    return next;
+  };
+
+  const nextRoad: LocalRoadRecord = {
+    ...road,
+    province: convertStr(road.province) || '',
+    district: convertStr(road.district) || '',
+    localOrg: convertStr(road.localOrg) || '',
+    roadName: convertStr(road.roadName) || '',
+    highwayCode: convertStr(road.highwayCode) || '',
+    roadClass: convertStr(road.roadClass) || '',
+    villageType: convertStr(road.villageType),
+    villageName: convertStr(road.villageName),
+    villageNo: convertStr(road.villageNo),
+    lightPoles: convertStr(road.lightPoles),
+    lightBulbs: convertStr(road.lightBulbs),
+    establishmentType: convertStr(road.establishmentType),
+    transferType: convertStr(road.transferType),
+    transferOther: convertStr(road.transferOther),
+    transferYear: convertStr(road.transferYear),
+    transferAgency: convertStr(road.transferAgency),
+    transferDocument: convertStr(road.transferDocument),
+    currentStatus: convertStr(road.currentStatus),
+    startLat: convertStr(road.startLat),
+    startLng: convertStr(road.startLng),
+    endLat: convertStr(road.endLat),
+    endLng: convertStr(road.endLng),
+    notes: convertStr(road.notes),
+    clearedOverlaps: road.clearedOverlaps?.map(c => ({
+      ...c,
+      reason: convertStr(c.reason) || '',
+      verifiedBy: convertStr(c.verifiedBy)
+    }))
+  };
+
+  return { road: changed ? nextRoad : road, changed };
+}
+
+export function normalizeLocalRoadsToArabic(roads: LocalRoadRecord[]): {
+  normalized: LocalRoadRecord[];
+  changed: boolean;
+} {
+  let changed = false;
+  const normalized = roads.map(r => {
+    const res = normalizeLocalRoadToArabic(r);
+    if (res.changed) changed = true;
+    return res.road;
+  });
+  return { normalized, changed };
+}
+
 function cleanCell(raw: unknown): string {
-  const s = String(raw ?? '').replace(/\r?\n/g, ' ').trim();
+  const s = toArabicDigits(String(raw ?? '')).replace(/\r?\n/g, ' ').trim();
   return s === '-' ? '' : s;
 }
 
 function parseCellNumber(raw: unknown): number | null {
-  const s = String(raw ?? '').replace(/,/g, '').trim();
+  const s = toArabicDigits(String(raw ?? '')).replace(/,/g, '').trim();
   if (!s || s === '-') return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;

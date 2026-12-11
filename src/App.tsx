@@ -45,7 +45,13 @@ import {
   getStoredRepairRequests,
   saveStoredRepairRequests,
   getStoredLocalRoads,
-  saveStoredLocalRoads
+  saveStoredLocalRoads,
+  hasCloudRegisteredOnlyCleanupRun,
+  markCloudRegisteredOnlyCleanupDone,
+  hasCloudSortedByCodeRun,
+  markCloudSortedByCodeDone,
+  hasCloudArabicDigitsRun,
+  markCloudArabicDigitsDone
 } from './services/storage';
 import {
   fetchProjectsFromGoogleSheet,
@@ -59,6 +65,13 @@ import {
   deleteSarabanQueue
 } from './services/googleSync';
 import { rollbackSarabanQueueFromProject } from './utils/sarabanSync';
+import {
+  filterRegisteredLocalRoads,
+  normalizeLocalRoadsToArabic,
+  normalizeRoadSearchText,
+  resequenceLocalRoadsByHighwayCode,
+  toArabicDigits
+} from './utils/localRoadCsvParser';
 import { CURRENT_USER, STAFF_USER } from './data/mockData';
 import {
   getCurrentThaiFiscalYear,
@@ -218,6 +231,7 @@ export default function App() {
   const [localRoadNeedsScriptUpdate, setLocalRoadNeedsScriptUpdate] = useState<boolean>(false);
   const [localRoadSyncError, setLocalRoadSyncError] = useState<string | null>(null);
   const [localRoadSyncing, setLocalRoadSyncing] = useState<boolean>(false);
+  const [pendingCloudRegisteredSync, setPendingCloudRegisteredSync] = useState<boolean>(false);
 
   // Persist current view state across browser reloads
   useEffect(() => {
@@ -396,10 +410,74 @@ export default function App() {
         setLocalRoadSyncError(null);
 
         if (res.localRoads.length > 0) {
-          setLocalRoads(res.localRoads);
-          saveStoredLocalRoads(res.localRoads);
-          if (!silent) {
-            showToast(`ดึงข้อมูลทะเบียนถนนท้องถิ่นจาก Google Sheet สำเร็จ (${res.localRoads.length} สายทาง)`, 'success');
+          const needFilter = !hasCloudRegisteredOnlyCleanupRun();
+          const needArabic = !hasCloudArabicDigitsRun();
+          const needSort = !hasCloudSortedByCodeRun();
+          if (needFilter || needArabic || needSort) {
+            let nextList = res.localRoads;
+            let removedCount = 0;
+            let convertedArabic = false;
+            let reordered = false;
+
+            if (needFilter) {
+              const filtered = filterRegisteredLocalRoads(nextList);
+              nextList = filtered.kept;
+              removedCount = filtered.removedCount;
+            }
+            if (needArabic) {
+              const arabicRes = normalizeLocalRoadsToArabic(nextList);
+              nextList = arabicRes.normalized;
+              convertedArabic = arabicRes.changed;
+            }
+            if (needSort) {
+              const reseq = resequenceLocalRoadsByHighwayCode(nextList);
+              nextList = reseq.resequenced;
+              reordered = reseq.changed;
+            }
+
+            setLocalRoads(nextList);
+            saveStoredLocalRoads(nextList);
+
+            if (removedCount > 0 || convertedArabic || reordered) {
+              const activeUser = getStoredUser();
+              if (activeUser?.role === 'admin') {
+                const pushRes = await syncLocalRoadsToGoogleSheet(nextList);
+                if (pushRes.success) {
+                  markCloudRegisteredOnlyCleanupDone();
+                  markCloudArabicDigitsDone();
+                  markCloudSortedByCodeDone();
+                  setPendingCloudRegisteredSync(false);
+                  showToast(
+                    `อัปเดตตัวเลขอาราบิคและจัดเรียงลำดับ/ID ตามรหัสทางหลวงเรียบร้อยแล้ว (${nextList.length} สายทาง)`,
+                    'success'
+                  );
+                } else {
+                  setPendingCloudRegisteredSync(true);
+                }
+              } else {
+                setPendingCloudRegisteredSync(true);
+                if (!silent) {
+                  showToast(
+                    `แปลงตัวเลขอาราบิคและจัดเรียงข้อมูลทะเบียนถนนแล้ว (${nextList.length} สายทาง)`,
+                    'success'
+                  );
+                }
+              }
+            } else {
+              markCloudRegisteredOnlyCleanupDone();
+              markCloudArabicDigitsDone();
+              markCloudSortedByCodeDone();
+              setPendingCloudRegisteredSync(false);
+              if (!silent) {
+                showToast(`ดึงข้อมูลทะเบียนถนนท้องถิ่นจาก Google Sheet สำเร็จ (${nextList.length} สายทาง)`, 'success');
+              }
+            }
+          } else {
+            setLocalRoads(res.localRoads);
+            saveStoredLocalRoads(res.localRoads);
+            if (!silent) {
+              showToast(`ดึงข้อมูลทะเบียนถนนท้องถิ่นจาก Google Sheet สำเร็จ (${res.localRoads.length} สายทาง)`, 'success');
+            }
           }
         } else if (!res.sheetExists) {
           const localItems = getStoredLocalRoads();
@@ -407,6 +485,9 @@ export default function App() {
           if (pushLocalIfNewSheet && localItems.length > 0 && activeUser?.role === 'admin') {
             const pushRes = await syncLocalRoadsToGoogleSheet(localItems);
             if (pushRes.success && !silent) {
+              markCloudRegisteredOnlyCleanupDone();
+              markCloudArabicDigitsDone();
+              markCloudSortedByCodeDone();
               showToast(`สำรองข้อมูลทะเบียนถนนท้องถิ่นขึ้น Google Sheet สำเร็จ (${localItems.length} สายทาง)`, 'success');
             }
           }
@@ -1151,6 +1232,41 @@ export default function App() {
     [repairRequests]
   );
 
+  // If unregistered roads were pruned, normalized to Arabic, or resequenced locally while viewing as non-admin, sync once Admin logs in
+  useEffect(() => {
+    if (!pendingCloudRegisteredSync || currentUser?.role !== 'admin') return;
+    let cancelled = false;
+    const { kept } = filterRegisteredLocalRoads(localRoads);
+    const { normalized } = normalizeLocalRoadsToArabic(kept);
+    const { resequenced } = resequenceLocalRoadsByHighwayCode(normalized);
+    setLocalRoadSyncing(true);
+    syncLocalRoadsToGoogleSheet(resequenced)
+      .then(res => {
+        if (cancelled) return;
+        if (res.success) {
+          markCloudRegisteredOnlyCleanupDone();
+          markCloudArabicDigitsDone();
+          markCloudSortedByCodeDone();
+          setPendingCloudRegisteredSync(false);
+          setLocalRoadNeedsScriptUpdate(false);
+          setLocalRoadSyncError(null);
+          showToast(
+            `ซิงค์ฐานข้อมูลทะเบียนถนน (ตัวเลขอาราบิคและเรียงตามรหัสทางหลวง ${resequenced.length} สายทาง) ขึ้น Google Sheet แล้ว`,
+            'success'
+          );
+        }
+      })
+      .catch(() => {
+        // leave pending so manual push or next admin session can retry
+      })
+      .finally(() => {
+        if (!cancelled) setLocalRoadSyncing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingCloudRegisteredSync, currentUser?.role]);
+
   // Local Roads Cloud Sync + CRUD Handlers
   const updateLocalRoads = (
     nextItems: LocalRoadRecord[],
@@ -1168,6 +1284,16 @@ export default function App() {
           setLocalRoadNeedsScriptUpdate(false);
           setLocalRoadSyncError(null);
           setSyncStatus('synced');
+          if (filterRegisteredLocalRoads(nextItems).removedCount === 0) {
+            markCloudRegisteredOnlyCleanupDone();
+          }
+          if (!normalizeLocalRoadsToArabic(nextItems).changed) {
+            markCloudArabicDigitsDone();
+          }
+          if (!resequenceLocalRoadsByHighwayCode(nextItems).changed) {
+            markCloudSortedByCodeDone();
+          }
+          setPendingCloudRegisteredSync(false);
           if (successMessage) {
             showToast(`${successMessage} (สำรองขึ้น Google Sheet แล้ว)`, toastType);
           }
@@ -1204,6 +1330,16 @@ export default function App() {
         setLocalRoadNeedsScriptUpdate(false);
         setLocalRoadSyncError(null);
         setSyncStatus('synced');
+        if (filterRegisteredLocalRoads(localRoads).removedCount === 0) {
+          markCloudRegisteredOnlyCleanupDone();
+        }
+        if (!normalizeLocalRoadsToArabic(localRoads).changed) {
+          markCloudArabicDigitsDone();
+        }
+        if (!resequenceLocalRoadsByHighwayCode(localRoads).changed) {
+          markCloudSortedByCodeDone();
+        }
+        setPendingCloudRegisteredSync(false);
         showToast(`สำรองข้อมูลทะเบียนถนนท้องถิ่นขึ้น Google Sheet สำเร็จ (${localRoads.length} สายทาง)`, 'success');
       } else if (res.needsScriptUpdate) {
         setLocalRoadNeedsScriptUpdate(true);
@@ -1260,25 +1396,66 @@ export default function App() {
     updateLocalRoads(next, 'ลบข้อมูลสายทางเรียบร้อยแล้ว', 'info');
   };
 
+  const handlePruneUnregisteredLocalRoads = () => {
+    if (currentUser?.role !== 'admin') return;
+    const { kept, removedCount } = filterRegisteredLocalRoads(localRoads);
+    if (removedCount === 0) return;
+    const { resequenced } = resequenceLocalRoadsByHighwayCode(kept);
+    updateLocalRoads(
+      resequenced,
+      `เก็บเฉพาะสายทางที่มีทะเบียนและรหัสทางหลวง ${resequenced.length} สายทาง และจัดเรียงลำดับ/ID ใหม่แล้ว`,
+      'success'
+    );
+  };
+
+  const handleResequenceLocalRoadsByCode = () => {
+    if (currentUser?.role !== 'admin') return;
+    const { resequenced, changed } = resequenceLocalRoadsByHighwayCode(localRoads);
+    if (!changed) {
+      showToast('ลำดับและ ID ของสายทางทั้งหมดเรียงตามรหัสทางหลวงอยู่แล้ว', 'info');
+      return;
+    }
+    updateLocalRoads(
+      resequenced,
+      `เรียงลำดับและรหัส ID ใหม่ตามรหัสทางหลวงแล้ว (${resequenced.length} สายทาง)`,
+      'success'
+    );
+  };
+
   const handleImportLocalRoads = (imported: LocalRoadRecord[]) => {
     if (currentUser?.role !== 'admin') return;
     const byId = new Map(localRoads.map(r => [r.id, r]));
+    const byCodeAndName = new Map(
+      localRoads
+        .filter(r => r.highwayCode)
+        .map(r => [
+          `${toArabicDigits(r.highwayCode).trim()}::${normalizeRoadSearchText(r.roadName)}`,
+          r
+        ])
+    );
     const bySeq = new Map(localRoads.map(r => [r.sequenceNo, r]));
     const mergedMap = new Map(localRoads.map(r => [r.id, r]));
 
     imported.forEach(imp => {
-      const existing = byId.get(imp.id) || bySeq.get(imp.sequenceNo);
+      const codeNameKey = imp.highwayCode
+        ? `${toArabicDigits(imp.highwayCode).trim()}::${normalizeRoadSearchText(imp.roadName)}`
+        : '';
+      const existing =
+        byId.get(imp.id) ||
+        (codeNameKey ? byCodeAndName.get(codeNameKey) : undefined) ||
+        bySeq.get(imp.sequenceNo);
       const targetId = existing?.id || imp.id;
       mergedMap.set(targetId, {
         ...imp,
         id: targetId,
         routePath: imp.routePath || existing?.routePath,
+        clearedOverlaps: imp.clearedOverlaps || existing?.clearedOverlaps,
         createdAt: existing?.createdAt || imp.createdAt
       });
     });
 
-    const merged = Array.from(mergedMap.values()).sort((a, b) => a.sequenceNo - b.sequenceNo);
-    updateLocalRoads(merged, `นำเข้าและอัปเดตข้อมูลสายทาง ${imported.length} รายการ`, 'success');
+    const { resequenced } = resequenceLocalRoadsByHighwayCode(Array.from(mergedMap.values()));
+    updateLocalRoads(resequenced, `นำเข้าและเรียงลำดับ/ID สายทาง ${imported.length} รายการตามรหัสทางหลวงแล้ว`, 'success');
   };
 
   const currentCategoryTitle = filter.category && filter.category !== 'all' ? filter.category : 'ทะเบียนโครงการทั้งหมด';
@@ -1618,6 +1795,8 @@ export default function App() {
               onBatchUpdateRoads={handleBatchUpdateLocalRoads}
               onDeleteRoad={handleDeleteLocalRoad}
               onImportRoads={handleImportLocalRoads}
+              onPruneUnregisteredRoads={handlePruneUnregisteredLocalRoads}
+              onResequenceByCode={handleResequenceLocalRoadsByCode}
               onOpenOnMap={(road, fromModal) => {
                 setCompareLocalRoadPair(null);
                 setMapReturnOrigin({

@@ -1,6 +1,11 @@
 import { LocalRoadRecord, Project, RepairRequest, UserProfile } from '../types/project';
 import { CURRENT_USER, INITIAL_PROJECTS } from '../data/mockData';
 import { DEFAULT_LOCAL_ROADS } from '../data/defaultLocalRoads';
+import {
+  filterRegisteredLocalRoads,
+  normalizeLocalRoadsToArabic,
+  resequenceLocalRoadsByHighwayCode
+} from '../utils/localRoadCsvParser';
 
 import {
   DEFAULT_GOOGLE_SCRIPT_URL,
@@ -19,6 +24,12 @@ const STORAGE_KEY = 'raitai_engineering_projects_v5';
 const USER_KEY = 'raitai_engineering_user_v5';
 const REPAIR_STORAGE_KEY = 'raitai_engineering_repair_requests_v1';
 const LOCAL_ROADS_STORAGE_KEY = 'raitai_engineering_local_roads_v1';
+const LOCAL_ROADS_REGISTERED_LOCAL_KEY = 'raitai_local_roads_registered_only_local_v1';
+const LOCAL_ROADS_REGISTERED_CLOUD_KEY = 'raitai_local_roads_registered_only_cloud_v1';
+const LOCAL_ROADS_SORTED_LOCAL_KEY = 'raitai_local_roads_sorted_by_code_local_v1';
+const LOCAL_ROADS_SORTED_CLOUD_KEY = 'raitai_local_roads_sorted_by_code_cloud_v1';
+const LOCAL_ROADS_ARABIC_LOCAL_KEY = 'raitai_local_roads_arabic_digits_local_v1';
+const LOCAL_ROADS_ARABIC_CLOUD_KEY = 'raitai_local_roads_arabic_digits_cloud_v1';
 
 export const INITIAL_REPAIR_REQUESTS: RepairRequest[] = [
   {
@@ -144,11 +155,47 @@ export function getStoredLocalRoads(): LocalRoadRecord[] {
     const raw = localStorage.getItem(LOCAL_ROADS_STORAGE_KEY);
     if (!raw) {
       localStorage.setItem(LOCAL_ROADS_STORAGE_KEY, JSON.stringify(DEFAULT_LOCAL_ROADS));
+      localStorage.setItem(LOCAL_ROADS_REGISTERED_LOCAL_KEY, '1');
+      localStorage.setItem(LOCAL_ROADS_SORTED_LOCAL_KEY, '1');
+      localStorage.setItem(LOCAL_ROADS_ARABIC_LOCAL_KEY, '1');
       return DEFAULT_LOCAL_ROADS;
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return parsed;
+      let current = parsed;
+      let dirty = false;
+
+      if (!localStorage.getItem(LOCAL_ROADS_REGISTERED_LOCAL_KEY)) {
+        const { kept, removedCount } = filterRegisteredLocalRoads(current);
+        if (removedCount > 0) {
+          current = kept;
+          dirty = true;
+        }
+        localStorage.setItem(LOCAL_ROADS_REGISTERED_LOCAL_KEY, '1');
+      }
+
+      if (!localStorage.getItem(LOCAL_ROADS_ARABIC_LOCAL_KEY)) {
+        const { normalized, changed } = normalizeLocalRoadsToArabic(current);
+        if (changed) {
+          current = normalized;
+          dirty = true;
+        }
+        localStorage.setItem(LOCAL_ROADS_ARABIC_LOCAL_KEY, '1');
+      }
+
+      if (!localStorage.getItem(LOCAL_ROADS_SORTED_LOCAL_KEY)) {
+        const { resequenced, changed } = resequenceLocalRoadsByHighwayCode(current);
+        if (changed) {
+          current = resequenced;
+          dirty = true;
+        }
+        localStorage.setItem(LOCAL_ROADS_SORTED_LOCAL_KEY, '1');
+      }
+
+      if (dirty) {
+        localStorage.setItem(LOCAL_ROADS_STORAGE_KEY, JSON.stringify(current));
+      }
+      return current;
     }
     return DEFAULT_LOCAL_ROADS;
   } catch (e) {
@@ -165,8 +212,59 @@ export function saveStoredLocalRoads(roads: LocalRoadRecord[]): void {
   }
 }
 
+export function hasCloudRegisteredOnlyCleanupRun(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_ROADS_REGISTERED_CLOUD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markCloudRegisteredOnlyCleanupDone(): void {
+  try {
+    localStorage.setItem(LOCAL_ROADS_REGISTERED_CLOUD_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+export function hasCloudSortedByCodeRun(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_ROADS_SORTED_CLOUD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markCloudSortedByCodeDone(): void {
+  try {
+    localStorage.setItem(LOCAL_ROADS_SORTED_CLOUD_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+export function hasCloudArabicDigitsRun(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_ROADS_ARABIC_CLOUD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markCloudArabicDigitsDone(): void {
+  try {
+    localStorage.setItem(LOCAL_ROADS_ARABIC_CLOUD_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
 export function resetToDefaultLocalRoads(): LocalRoadRecord[] {
   localStorage.setItem(LOCAL_ROADS_STORAGE_KEY, JSON.stringify(DEFAULT_LOCAL_ROADS));
+  localStorage.setItem(LOCAL_ROADS_REGISTERED_LOCAL_KEY, '1');
+  localStorage.setItem(LOCAL_ROADS_SORTED_LOCAL_KEY, '1');
+  localStorage.setItem(LOCAL_ROADS_ARABIC_LOCAL_KEY, '1');
   return DEFAULT_LOCAL_ROADS;
 }
 

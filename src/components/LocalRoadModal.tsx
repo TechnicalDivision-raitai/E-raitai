@@ -17,6 +17,7 @@ import {
   ROAD_SURFACE_META,
   createEmptySurfaceMeters,
   formatRoadMeters,
+  normalizeLocalRoadToArabic,
   sumSurfaceMeters
 } from '../utils/localRoadCsvParser';
 import {
@@ -194,7 +195,7 @@ export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
     e.preventDefault();
     if (!isAdmin) return;
     const nowIso = new Date().toISOString();
-    const cleaned: LocalRoadRecord = {
+    const cleanedRaw: LocalRoadRecord = {
       ...form,
       roadName: (form.roadName || '').trim(),
       highwayCode: (form.highwayCode || '').trim(),
@@ -205,6 +206,7 @@ export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
         Number(form.totalLengthMeters) > 0 ? Number(form.totalLengthMeters) : surfaceSum,
       updatedAt: nowIso
     };
+    const { road: cleaned } = normalizeLocalRoadToArabic(cleanedRaw);
     onSave(cleaned);
   };
 
@@ -306,7 +308,7 @@ export const LocalRoadModal: React.FC<LocalRoadModalProps> = ({
                   disabled={!isAdmin}
                   value={form.highwayCode}
                   onChange={e => setForm(prev => (prev ? { ...prev, highwayCode: e.target.value } : prev))}
-                  placeholder="เช่น อบ.ถ.๑๘๗-๐๑๐"
+                  placeholder="เช่น อบ.ถ.187-010"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:bg-slate-100"
                 />
               </div>
