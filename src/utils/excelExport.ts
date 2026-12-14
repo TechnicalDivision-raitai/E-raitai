@@ -132,6 +132,16 @@ function serializeCommittees(members?: CommitteeMember[]): string {
     .join('; ');
 }
 
+function serializeTorAuthors(project: Project): string {
+  if (project.torAuthors && project.torAuthors.length > 0) {
+    const names = project.torAuthors
+      .filter(a => a?.name && a.name.trim())
+      .map(a => (a.position && a.position.trim() ? `${a.name.trim()} (${a.position.trim()})` : a.name.trim()));
+    if (names.length > 0) return names.join(', ');
+  }
+  return project.torAuthor || '';
+}
+
 function serializeSupervisors(project: Project): string {
   if (project.supervisors && project.supervisors.length > 0) {
     const names = project.supervisors
@@ -179,7 +189,7 @@ export function exportProjectsToExcel(projects: Project[], filename = 'ทะเ
       'วันที่หนังสือขออนุมัติ': p.approvalRequestDate ? formatThaiDate(p.approvalRequestDate) : '',
       'เลขที่คำสั่ง TOR': p.torOrderNo || '',
       'วันที่คำสั่ง TOR': p.torOrderDate ? formatThaiDate(p.torOrderDate) : '',
-      'ผู้จัดทำ TOR': p.torAuthor || '',
+      'ผู้จัดทำ TOR': serializeTorAuthors(p),
       'วันที่อนุมัติ TOR': p.torDate ? formatThaiDate(p.torDate) : '',
       'ราคากลาง (บาท)': p.refPrice || 0,
       'วันที่กำหนดราคากลาง': p.refPriceDate ? formatThaiDate(p.refPriceDate) : '',

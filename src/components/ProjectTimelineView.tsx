@@ -132,9 +132,14 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
       referenceNo: p.torOrderNo
     };
 
-    const hasTorDoc = Boolean(
-      (p.torDate && p.torDate.trim()) || (p.torAuthor && p.torAuthor.trim())
-    );
+    const torAuthorNames =
+      p.torAuthors && p.torAuthors.some(a => Boolean(a?.name && a.name.trim()))
+        ? p.torAuthors
+            .map(a => a.name?.trim())
+            .filter(Boolean)
+            .join(', ')
+        : (p.torAuthor || '').trim();
+    const hasTorDoc = Boolean((p.torDate && p.torDate.trim()) || torAuthorNames);
     const step3: TimelineStep = {
       id: 'step-3',
       stepNo: 3,
@@ -142,7 +147,7 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
       detailTab: 2,
       name: 'จัดทำ TOR',
       shortName: 'จัดทำ TOR',
-      description: p.torAuthor ? `จัดทำโดย ${p.torAuthor}` : 'ร่างขอบเขตงานก่อสร้าง (TOR)',
+      description: torAuthorNames ? `จัดทำโดย ${torAuthorNames}` : 'ร่างขอบเขตงานก่อสร้าง (TOR)',
       status: hasTorDoc ? 'completed' : p.status === 'procurement_tor' ? 'in_progress' : 'pending',
       date: p.torDate
     };

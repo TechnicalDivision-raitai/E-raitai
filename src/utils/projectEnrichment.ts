@@ -171,6 +171,15 @@ export function buildKnownDirectory(referenceProjects: Project[]): KnownDirector
       });
     }
 
+    if (p.torAuthor) {
+      p.torAuthor.split(/[\n,;]+/).forEach(part => {
+        const match = part.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+        if (match && match[1] && match[2]) {
+          recordPersonPosition(match[1], match[2], baseTs);
+        }
+      });
+    }
+
     const scanMembers = (members?: CommitteeMember[]) => {
       (members || []).forEach(m => {
         if (!m?.name) return;
@@ -179,6 +188,7 @@ export function buildKnownDirectory(referenceProjects: Project[]): KnownDirector
       });
     };
 
+    scanMembers(p.torAuthors);
     scanMembers(p.supervisors);
     scanMembers(p.torCommittees);
     scanMembers(p.inspectCommittees);
@@ -273,6 +283,37 @@ export function enrichSingleProjectWithDirectory(
   const nextTorCommittees = fillMembers(project.torCommittees) || [];
   const nextInspectCommittees = fillMembers(project.inspectCommittees) || [];
 
+  // Handle torAuthors (also hydrate torAuthors[] if only torAuthor string exists and has known positions)
+  let nextTorAuthors = project.torAuthors;
+  if (project.torAuthors && project.torAuthors.length > 0) {
+    nextTorAuthors = fillMembers(project.torAuthors);
+  } else if (project.torAuthor && !isEmptyField(project.torAuthor)) {
+    const names = project.torAuthor
+      .split(/[\n,;]+/)
+      .map(s => s.replace(/\s*\([^)]*\)\s*/g, '').trim())
+      .filter(s => s && !BLANK_VALUES.has(s.toLowerCase()));
+    if (names.length > 0) {
+      let foundAnyPosition = false;
+      const hydrated: CommitteeMember[] = names.map((name, idx) => {
+        const knownPos = directory.findPosition(name) || '';
+        if (knownPos) {
+          foundAnyPosition = true;
+          filledPositions += 1;
+        }
+        return {
+          id: `tor-author-auto-${project.id}-${idx + 1}`,
+          name,
+          position: knownPos,
+          role: 'ผู้จัดทำ TOR'
+        };
+      });
+      if (foundAnyPosition) {
+        nextTorAuthors = hydrated;
+        changed = true;
+      }
+    }
+  }
+
   // Handle supervisors (also hydrate supervisors[] if only supervisorName string exists and has known positions)
   let nextSupervisors = project.supervisors;
   if (project.supervisors && project.supervisors.length > 0) {
@@ -336,6 +377,7 @@ export function enrichSingleProjectWithDirectory(
   return {
     project: {
       ...project,
+      torAuthors: nextTorAuthors,
       torCommittees: nextTorCommittees,
       inspectCommittees: nextInspectCommittees,
       supervisors: nextSupervisors,

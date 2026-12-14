@@ -339,7 +339,13 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     // 2. Scan all existing projects
     existingProjects.forEach(p => {
       addClean(p.responsiblePerson);
-      addClean(p.torAuthor);
+      if (p.torAuthor) {
+        p.torAuthor.split(/[\n,]+/).forEach(part => {
+          const cleanNameOnly = part.replace(/\s*\(.*?\)\s*/g, '');
+          addClean(cleanNameOnly);
+        });
+      }
+      (p.torAuthors || []).forEach(a => addClean(a.name));
       if (p.supervisorName) {
         p.supervisorName.split(/[\n,]+/).forEach(part => {
           const cleanNameOnly = part.replace(/\s*\(.*?\)\s*/g, '');
@@ -474,6 +480,23 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     orderedProjects.forEach((p, projIdx) => {
       const baseProjectTs = Date.parse(p.createdAt || '') || projIdx + 1;
 
+      if (p.torAuthor) {
+        p.torAuthor.split(/[\n,]+/).forEach(part => {
+          const match = part.match(/\(([^)]+)\)/);
+          if (match && match[1]) {
+            const cleanAuthorName = part.replace(/\s*\(.*?\)\s*/g, '');
+            recordCandidate(cleanAuthorName, match[1], baseProjectTs);
+          }
+        });
+      }
+
+      (p.torAuthors || []).forEach(a => {
+        const memberTs = a.positionUpdatedAt
+          ? Date.parse(a.positionUpdatedAt) || baseProjectTs
+          : baseProjectTs;
+        recordCandidate(a.name, a.position, memberTs);
+      });
+
       if (p.supervisorName) {
         p.supervisorName.split(/[\n,]+/).forEach(part => {
           const match = part.match(/\(([^)]+)\)/);
@@ -537,6 +560,15 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
     // 2. Scan all existing projects
     existingProjects.forEach(p => {
+      if (p.torAuthor) {
+        p.torAuthor.split(/[\n,]+/).forEach(part => {
+          const match = part.match(/\(([^)]+)\)/);
+          if (match && match[1]) {
+            addCleanPos(match[1]);
+          }
+        });
+      }
+      (p.torAuthors || []).forEach(a => addCleanPos(a.position));
       if (p.supervisorName) {
         p.supervisorName.split(/[\n,]+/).forEach(part => {
           const match = part.match(/\(([^)]+)\)/);
@@ -593,8 +625,23 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     };
 
     switch (type) {
-      case 'tor_author':
-        return normalizeName(projectData.torAuthor) || normalizeName(projectData.torRemunerationPayee);
+      case 'tor_author': {
+        const validAuthors = (projectData.torAuthors || []).filter(
+          a => normalizeName(a.name).length > 0
+        );
+        if (validAuthors.length > 0) {
+          const lead = normalizeName(validAuthors[0].name);
+          return validAuthors.length > 1 ? `${lead} และคณะ` : lead;
+        }
+        const parts = (projectData.torAuthor || '')
+          .split(/[\n,]+/)
+          .map(part => normalizeName(part.replace(/\s*\(.*?\)\s*/g, '')))
+          .filter(Boolean);
+        if (parts.length > 0) {
+          return parts.length > 1 ? `${parts[0]} และคณะ` : parts[0];
+        }
+        return normalizeName(projectData.torRemunerationPayee);
+      }
       case 'tor':
         return formatCommitteePayee(projectData.torCommittees);
       case 'supervisor': {
@@ -617,6 +664,47 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       default:
         return '';
     }
+  };
+
+  // Parse legacy torAuthor string into structured torAuthors list
+  const resolveInitialTorAuthors = (projectData?: Partial<Project> | null): CommitteeMember[] => {
+    if (Array.isArray(projectData?.torAuthors) && projectData!.torAuthors!.length > 0) {
+      return projectData!.torAuthors!.map((a, idx) => ({
+        ...a,
+        id: a.id || `tor-author-${idx + 1}`,
+        role: 'ผู้จัดทำ TOR'
+      }));
+    }
+    const raw = (projectData?.torAuthor || '').trim();
+    if (raw) {
+      const parts = raw
+        .split(/[\n,]+/)
+        .map(p => p.trim())
+        .filter(Boolean);
+      if (parts.length > 0) {
+        return parts.map((part, idx) => {
+          const match = part.match(/\(([^)]+)\)/);
+          const pos = match && match[1] ? match[1].trim() : '';
+          const cleanName = part.replace(/\s*\(.*?\)\s*/g, '').trim();
+          const boundPos = pos || (cleanName ? personPositionMap.get(normalizeName(cleanName)) || '' : '');
+          return {
+            id: `tor-author-init-${idx + 1}`,
+            name: cleanName || part,
+            position: boundPos,
+            role: 'ผู้จัดทำ TOR',
+            phone: ''
+          };
+        });
+      }
+    }
+    return [{ id: 'tor-author-1', name: '', position: '', role: 'ผู้จัดทำ TOR', phone: '' }];
+  };
+
+  const buildTorAuthorSummary = (list?: CommitteeMember[]): string => {
+    return (list || [])
+      .map(a => (a.name || '').trim())
+      .filter(Boolean)
+      .join(', ');
   };
 
   // Parse legacy supervisorName string into structured supervisors list
@@ -661,22 +749,26 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
   // Normalize legacy TOR title and auto-fill empty payee names from Tab 2 / Tab 3
   const syncRemunerationsWithTabs = (projectData: Project): Project => {
+    const normalizedTorAuthors = resolveInitialTorAuthors(projectData);
+    const syncedTorAuthor = buildTorAuthorSummary(normalizedTorAuthors) || projectData.torAuthor || '';
     const normalizedSupervisors = resolveInitialSupervisors(projectData);
     const syncedSupervisorName =
       buildSupervisorNameSummary(normalizedSupervisors) || projectData.supervisorName || '';
-    const withSupervisors: Project = {
+    const withStructuredPeople: Project = {
       ...projectData,
+      torAuthors: normalizedTorAuthors,
+      torAuthor: syncedTorAuthor,
       supervisors: normalizedSupervisors,
       supervisorName: syncedSupervisorName
     };
-    const updatedRemunerations = (withSupervisors.remunerations || []).map(r => {
+    const updatedRemunerations = (withStructuredPeople.remunerations || []).map(r => {
       const normalizedTitle =
         r.title === 'ค่าตอบแทนคณะกรรมการจัดทำแบบรูปและราคากลาง'
           ? REMUNERATION_TITLES.tor
           : r.title;
       const inferredType = inferRemunerationType(normalizedTitle, r.type);
       const currentPayee = normalizeName(r.payeeName);
-      const autoPayee = getDefaultPayeeByType(inferredType, withSupervisors);
+      const autoPayee = getDefaultPayeeByType(inferredType, withStructuredPeople);
       return {
         ...r,
         type: inferredType,
@@ -685,7 +777,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       };
     });
     return {
-      ...withSupervisors,
+      ...withStructuredPeople,
       remunerations: updatedRemunerations
     };
   };
@@ -714,6 +806,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       torOrderNo: '',
       torOrderDate: '',
       torAuthor: '',
+      torAuthors: [
+        { id: 'tor-author-1', name: '', position: '', role: 'ผู้จัดทำ TOR', phone: '' }
+      ],
       torDate: '',
       refPriceDate: '',
       refPrice: 0,
@@ -798,6 +893,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           torOrderNo: '',
           torOrderDate: '',
           torAuthor: '',
+          torAuthors: [
+            { id: 'tor-author-1', name: '', position: '', role: 'ผู้จัดทำ TOR', phone: '' }
+          ],
           torDate: '',
           refPriceDate: '',
           refPrice: 0,
@@ -876,6 +974,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     formData.torOrderNo,
     formData.torOrderDate,
     formData.torAuthor,
+    formData.torAuthors,
     formData.torDate,
     formData.refPriceDate,
     formData.refPrice,
@@ -982,6 +1081,39 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     }));
   };
 
+  // TOR Authors Helpers (supports multiple TOR authors for large projects)
+  const addTorAuthor = () => {
+    setFormData(prev => {
+      const current = prev.torAuthors || [];
+      const next = [
+        ...current,
+        {
+          id: `tor-author-${Date.now()}`,
+          name: '',
+          position: '',
+          role: 'ผู้จัดทำ TOR' as const,
+          phone: ''
+        }
+      ];
+      return {
+        ...prev,
+        torAuthors: next,
+        torAuthor: buildTorAuthorSummary(next)
+      };
+    });
+  };
+
+  const removeTorAuthor = (id: string) => {
+    setFormData(prev => {
+      const next = (prev.torAuthors || []).filter(a => a.id !== id);
+      return {
+        ...prev,
+        torAuthors: next,
+        torAuthor: buildTorAuthorSummary(next)
+      };
+    });
+  };
+
   // Supervisors Helpers (supports multiple supervisors for large projects)
   const addSupervisor = () => {
     setFormData(prev => {
@@ -1015,9 +1147,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     });
   };
 
-  // Shared handler for committee/supervisor name changes: auto-binds the person's latest position while preserving manual edits
+  // Shared handler for committee/TOR author/supervisor name changes: auto-binds the person's latest position while preserving manual edits
   const handleCommitteeNameChange = (
-    listKey: 'torCommittees' | 'inspectCommittees' | 'supervisors',
+    listKey: 'torAuthors' | 'torCommittees' | 'inspectCommittees' | 'supervisors',
     idx: number,
     newName: string
   ) => {
@@ -1052,13 +1184,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     setFormData({
       ...formData,
       [listKey]: updated,
+      ...(listKey === 'torAuthors' ? { torAuthor: buildTorAuthorSummary(updated) } : {}),
       ...(listKey === 'supervisors' ? { supervisorName: buildSupervisorNameSummary(updated) } : {})
     });
   };
 
-  // Shared handler for committee/supervisor position changes: allows free editing and records the latest position for this person
+  // Shared handler for committee/TOR author/supervisor position changes: allows free editing and records the latest position for this person
   const handleCommitteePositionChange = (
-    listKey: 'torCommittees' | 'inspectCommittees' | 'supervisors',
+    listKey: 'torAuthors' | 'torCommittees' | 'inspectCommittees' | 'supervisors',
     idx: number,
     newPosition: string
   ) => {
@@ -1708,6 +1841,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       return;
     }
 
+    const cleanedTorAuthors = (formData.torAuthors || []).filter(
+      a => (a.name || '').trim().length > 0 || (a.position || '').trim().length > 0
+    );
     const cleanedTorCommittees = (formData.torCommittees || []).filter(
       c => (c.name || '').trim().length > 0 || (c.position || '').trim().length > 0
     );
@@ -1729,6 +1865,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     const baseFormData: Project = {
       ...formData,
       roadType: (formData.roadType || '').trim() || undefined,
+      torAuthors: cleanedTorAuthors,
+      torAuthor: buildTorAuthorSummary(cleanedTorAuthors),
       torCommittees: cleanedTorCommittees,
       supervisors: cleanedSupervisors,
       supervisorName: buildSupervisorNameSummary(cleanedSupervisors),
@@ -2749,10 +2887,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   หมวดที่ 2: ข้อมูลการจัดทำ TOR และราคากลาง
                 </h4>
                 <p className="text-xs text-slate-500">
-                  บันทึกคำสั่งแต่งตั้ง คณะกรรมการจัดทำแบบรูปรายการและกำหนดราคากลาง
+                  บันทึกคำสั่งแต่งตั้ง แยกส่วนการจัดทำ TOR และส่วนการกำหนดราคากลางอย่างชัดเจน
                 </p>
               </div>
 
+              {/* 1. เลขที่คำสั่งแต่งตั้ง กก. จัดทำ TOR/ราคากลาง และ วันที่ออกคำสั่ง */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -2780,86 +2919,116 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    ผู้จัดทำ TOR
-                  </label>
-                  <AutoSuggestInput
-                    value={formData.torAuthor || ''}
-                    onChange={val => setFormData({ ...formData, torAuthor: val })}
-                    suggestions={suggestedPersonNames}
-                    onRemoveSuggestion={handleHideSuggestion}
-                    placeholder="พิมพ์ชื่อเพื่อค้นหา เช่น นายธวัชชัย..."
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
+              {/* 2. ส่วนการจัดทำ TOR: รายชื่อผู้จัดทำ TOR และ วันที่จัดทำ TOR */}
+              <div className="rounded-2xl border border-sky-200/90 bg-sky-50/35 p-4 space-y-3.5">
+                <div className="flex items-center justify-between border-b border-sky-200/70 pb-2">
+                  <div>
+                    <h5 className="text-xs font-bold text-sky-900 font-heading">
+                      ส่วนการจัดทำ TOR (ขอบเขตของงาน)
+                    </h5>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addTorAuthor}
+                    className="text-xs font-semibold text-sky-700 hover:text-sky-900 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> เพิ่มผู้จัดทำ TOR
+                  </button>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    วันที่จัดทำ TOR
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.torDate || ''}
-                    onChange={e => setFormData({ ...formData, torDate: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-700">
+                    รายชื่อผู้จัดทำ TOR ({(formData.torAuthors || []).length} คน)
+                  </div>
+                  {(formData.torAuthors || []).length === 0 ? (
+                    <div className="p-3 bg-white rounded-xl border border-dashed border-sky-300 text-xs text-slate-500 text-center">
+                      ยังไม่มีรายชื่อผู้จัดทำ TOR กดปุ่ม &ldquo;+ เพิ่มผู้จัดทำ TOR&rdquo; ด้านบนเพื่อเพิ่ม
+                    </div>
+                  ) : (
+                    (formData.torAuthors || []).map((author, idx) => (
+                      <div
+                        key={author.id}
+                        className="flex flex-col sm:flex-row items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200/90"
+                      >
+                        <span className="text-xs font-bold text-slate-400 w-6 text-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="flex-1 w-full">
+                          <AutoSuggestInput
+                            value={author.name || ''}
+                            onChange={val => handleCommitteeNameChange('torAuthors', idx, val)}
+                            suggestions={suggestedPersonNames}
+                            getItemHint={getBoundPositionHint}
+                            onRemoveSuggestion={handleHideSuggestion}
+                            placeholder="ชื่อ-นามสกุล ผู้จัดทำ TOR..."
+                            className="w-full px-2.5 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg text-xs"
+                          />
+                        </div>
+                        <div className="flex-1 w-full">
+                          <AutoSuggestInput
+                            value={author.position || ''}
+                            onChange={val => handleCommitteePositionChange('torAuthors', idx, val)}
+                            suggestions={suggestedPositions}
+                            onRemoveSuggestion={handleHideSuggestion}
+                            placeholder="ตำแหน่งราชการ..."
+                            className="w-full px-2.5 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg text-xs"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeTorAuthor(author.id)}
+                          title="ลบผู้จัดทำ TOR"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    วันที่จัดทำราคากลาง
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.refPriceDate || ''}
-                    onChange={e => setFormData({ ...formData, refPriceDate: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    ราคากลาง (บาท)
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.refPrice || ''}
-                    onChange={e => setFormData({ ...formData, refPrice: Number(e.target.value) })}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  />
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {formatCurrency(formData.refPrice)} บาท
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      วันที่จัดทำ TOR
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.torDate || ''}
+                      onChange={e => setFormData({ ...formData, torDate: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* Committee Members List */}
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">
-                    รายชื่อคณะกรรมการกำหนดราคากลาง ({formData.torCommittees.length} คน)
-                  </span>
+              {/* 3. ส่วนการกำหนดราคากลาง: รายชื่อคณะกรรมการกำหนดราคากลาง, วันที่จัดทำราคากลาง และ ราคากลาง (บาท) */}
+              <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/35 p-4 space-y-3.5">
+                <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2">
+                  <div>
+                    <h5 className="text-xs font-bold text-emerald-900 font-heading">
+                      ส่วนการกำหนดราคากลาง
+                    </h5>
+                  </div>
                   <button
                     type="button"
                     onClick={addTorCommittee}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" /> เพิ่มกรรมการ
                   </button>
                 </div>
 
                 <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-700">
+                    รายชื่อคณะกรรมการกำหนดราคากลาง ({formData.torCommittees.length} คน)
+                  </div>
                   {formData.torCommittees.map((c, idx) => (
                     <div
                       key={c.id}
-                      className="flex flex-col sm:flex-row items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200"
+                      className="flex flex-col sm:flex-row items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200/90"
                     >
-                      <span className="text-xs font-bold text-slate-400 w-6 text-center">
+                      <span className="text-xs font-bold text-slate-400 w-6 text-center shrink-0">
                         {idx + 1}
                       </span>
                       <div className="flex-1 w-full">
@@ -2870,7 +3039,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           getItemHint={getBoundPositionHint}
                           onRemoveSuggestion={handleHideSuggestion}
                           placeholder="ชื่อ-นามสกุลกรรมการ..."
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                          className="w-full px-2.5 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg text-xs"
                         />
                       </div>
                       <div className="flex-1 w-full">
@@ -2880,7 +3049,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           suggestions={suggestedPositions}
                           onRemoveSuggestion={handleHideSuggestion}
                           placeholder="ตำแหน่งราชการ..."
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                          className="w-full px-2.5 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg text-xs"
                         />
                       </div>
                       <select
@@ -2890,7 +3059,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           updated[idx].role = e.target.value as any;
                           setFormData({ ...formData, torCommittees: updated });
                         }}
-                        className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                        className="px-2.5 py-1.5 bg-slate-50/70 focus:bg-white border border-slate-300 rounded-lg text-xs"
                       >
                         <option value="ประธานกรรมการ">ประธานกรรมการ</option>
                         <option value="กรรมการ">กรรมการ</option>
@@ -2899,16 +3068,46 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       <button
                         type="button"
                         onClick={() => removeTorCommittee(c.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg shrink-0 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ))}
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      วันที่จัดทำราคากลาง
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.refPriceDate || ''}
+                      onChange={e => setFormData({ ...formData, refPriceDate: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      ราคากลาง (บาท)
+                    </label>
+                    <input
+                      type="number"
+                      value={formData.refPrice || ''}
+                      onChange={e => setFormData({ ...formData, refPrice: Number(e.target.value) })}
+                      placeholder="0.00"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    />
+                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                      {formatCurrency(formData.refPrice)} บาท
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* หมายเหตุหมวด TOR และราคากลาง */}
+              {/* 4. หมายเหตุหมวด TOR และราคากลาง */}
               <div className="pt-1">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   หมายเหตุหมวด TOR / ราคากลาง
@@ -2922,7 +3121,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 />
               </div>
 
-              {/* Attachments Section */}
+              {/* 5. ไฟล์แนบคำสั่งแต่งตั้ง TOR และเอกสารราคากลาง (PDF, Excel, Word) */}
               <div className="pt-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   ไฟล์แนบคำสั่งแต่งตั้ง TOR และเอกสารราคากลาง (PDF, Excel, Word)

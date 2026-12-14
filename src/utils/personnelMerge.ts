@@ -129,6 +129,7 @@ function collectRawPersonnelOccurrencesFromProject(p: Project): string[] {
   };
   push(p.responsiblePerson);
   push(p.torAuthor);
+  p.torAuthors?.forEach(a => push(a?.name));
   push(p.supervisorName);
   p.supervisors?.forEach(s => push(s?.name));
   p.torCommittees?.forEach(c => push(c?.name));
@@ -395,6 +396,23 @@ export function mergePersonnelNamesInProjects(
       next.torAuthor = torRes.value;
       projectChanged = true;
       updatedFieldsCount += 1;
+    }
+
+    if (p.torAuthors && p.torAuthors.length > 0) {
+      let arrChanged = false;
+      const mapped = p.torAuthors.map(a => {
+        const r = replaceNameTokens(a?.name);
+        if (r.changed) {
+          arrChanged = true;
+          updatedFieldsCount += 1;
+          return { ...a, name: r.value };
+        }
+        return a;
+      });
+      if (arrChanged) {
+        next.torAuthors = mapped;
+        projectChanged = true;
+      }
     }
 
     const supRes = replaceNameTokens(p.supervisorName);

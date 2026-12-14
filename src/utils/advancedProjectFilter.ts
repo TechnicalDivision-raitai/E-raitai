@@ -221,6 +221,7 @@ export function getProjectPersonnelNames(p: Project): string[] {
   };
   add(p.responsiblePerson);
   add(p.torAuthor);
+  p.torAuthors?.forEach(a => add(a?.name));
   add(p.supervisorName);
   p.supervisors?.forEach(s => add(s?.name));
   p.torCommittees?.forEach(c => add(c?.name));
@@ -258,7 +259,10 @@ export function getProjectPersonnelRoleMatches(
     if (matchesTarget(p.responsiblePerson)) {
       pushRole('ผู้รับผิดชอบโครงการ', 1, 'emerald');
     }
-    if (matchesTarget(p.torAuthor)) {
+    const isTorAuthor =
+      matchesTarget(p.torAuthor) ||
+      Boolean(p.torAuthors?.some(a => matchesTarget(a?.name)));
+    if (isTorAuthor) {
       pushRole('ผู้จัดทำ TOR / ราคากลาง', 2, 'blue');
     }
     p.torCommittees?.forEach(c => {
@@ -344,6 +348,7 @@ export function extractFilterOptionFacetCounts(projects: Project[]) {
 
     collectRawName(p.responsiblePerson);
     collectRawName(p.torAuthor);
+    p.torAuthors?.forEach(a => collectRawName(a?.name));
     collectRawName(p.supervisorName);
     p.supervisors?.forEach(s => collectRawName(s?.name));
     p.torCommittees?.forEach(c => collectRawName(c?.name));
@@ -538,6 +543,7 @@ function evaluateSingleStageRule(
         (p.torOrderNo && p.torOrderNo.trim()) ||
           (p.torOrderDate && p.torOrderDate.trim()) ||
           (p.torAuthor && p.torAuthor.trim()) ||
+          (p.torAuthors && p.torAuthors.some(m => m?.name?.trim())) ||
           (p.torDate && p.torDate.trim()) ||
           (p.refPriceDate && p.refPriceDate.trim()) ||
           (p.refPrice && p.refPrice > 0) ||
@@ -587,7 +593,13 @@ function evaluateSingleStageRule(
           amount: p.refPrice || undefined,
           statusLabel: p.refPrice ? `ราคากลาง ${p.refPrice.toLocaleString('th-TH')} บ.` : 'มีข้อมูล',
           statusTone: 'blue',
-          details: p.torAuthor ? `ผู้จัดทำ: ${p.torAuthor}` : undefined
+          details: (() => {
+            const names =
+              p.torAuthors && p.torAuthors.some(a => a?.name?.trim())
+                ? p.torAuthors.map(a => a.name?.trim()).filter(Boolean).join(', ')
+                : p.torAuthor;
+            return names ? `ผู้จัดทำ: ${names}` : undefined;
+          })()
         });
       }
       return { matched, items };

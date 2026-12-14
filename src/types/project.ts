@@ -26,7 +26,7 @@ export interface CommitteeMember {
   name: string;
   position: string;
   positionUpdatedAt?: string;
-  role: 'ประธานกรรมการ' | 'กรรมการ' | 'กรรมการและเลขานุการ' | 'ผู้ควบคุมงาน';
+  role: 'ประธานกรรมการ' | 'กรรมการ' | 'กรรมการและเลขานุการ' | 'ผู้ควบคุมงาน' | 'ผู้จัดทำ TOR';
   department?: string;
   phone?: string;
 }
@@ -148,6 +148,7 @@ export interface Project {
   torOrderNo?: string;
   torOrderDate?: string;
   torAuthor?: string;
+  torAuthors?: CommitteeMember[];
   torDate?: string;
   refPriceDate?: string;
   refPrice?: number;

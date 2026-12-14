@@ -301,74 +301,82 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5 print:static print:inset-auto print:block print:overflow-visible print:bg-white print:p-0">
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 printable-area print:max-h-none print:overflow-visible print:block print:rounded-none">
         {/* Modal Top Actions Header (hidden in print) */}
-        <div className="px-6 py-4 bg-gradient-to-r from-emerald-800 to-teal-800 text-white flex items-center justify-between no-print">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-emerald-700/60 rounded-xl">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-800 text-white flex items-center justify-between gap-3 no-print">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="p-2 bg-emerald-700/60 rounded-xl shrink-0">
               <HardHat className="w-5 h-5 text-emerald-200" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs px-2 py-0.5 rounded-sm bg-emerald-900/80 text-emerald-300">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs px-2 py-0.5 rounded-sm bg-emerald-900/80 text-emerald-300 shrink-0">
                   {project.projectCode}
                 </span>
-                <span className="text-xs text-emerald-200">
+                <span className="text-xs text-emerald-200 whitespace-nowrap">
                   ปีงบประมาณ พ.ศ. {project.fiscalYear}
                 </span>
               </div>
-              <h3 className="text-base sm:text-lg font-bold font-heading line-clamp-1">
+              <h3 className="text-base sm:text-lg font-bold font-heading truncate">
                 {project.name}
               </h3>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {project.attachments && project.attachments.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowAllAttachmentsModal(true)}
-                className="p-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 text-xs font-semibold shadow-xs cursor-pointer"
-                title="คลิกเพื่อแสดงไฟล์แนบทั้งหมดในหน้าเดียว"
+                className="relative w-9 h-9 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white transition inline-flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+                title={`ไฟล์แนบ Drive (${project.attachments.length} รายการ) — คลิกเพื่อดูทั้งหมด`}
+                aria-label={`ไฟล์แนบ Drive (${project.attachments.length})`}
               >
-                <Paperclip className="w-4 h-4 text-emerald-200" />
-                <span className="hidden sm:inline">ไฟล์แนบ Drive ({project.attachments.length})</span>
+                <Paperclip className="w-4 h-4 text-emerald-100" />
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-white text-emerald-900 text-[10px] font-bold leading-none inline-flex items-center justify-center shadow-xs tabular-nums">
+                  {project.attachments.length}
+                </span>
               </button>
             )}
 
             <button
               type="button"
               onClick={handlePrint}
-              className="p-2 rounded-xl bg-emerald-700/80 hover:bg-emerald-600 text-white transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-              title="เลือกแท็บที่ต้องการและพิมพ์เอกสารรายละเอียดโครงการ"
+              className="w-9 h-9 rounded-xl bg-emerald-700/80 hover:bg-emerald-600 text-white transition inline-flex items-center justify-center shrink-0 cursor-pointer"
+              title="พิมพ์เอกสารรายละเอียดโครงการ"
+              aria-label="พิมพ์เอกสารรายละเอียดโครงการ"
             >
               <Printer className="w-4 h-4" />
-              <span className="hidden sm:inline">พิมพ์เอกสาร</span>
             </button>
 
             {currentUser.role === 'admin' && onUpdateProject && (
               <button
+                type="button"
                 onClick={handleChangeStatus}
-                className="p-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-white transition flex items-center gap-1.5 text-xs font-semibold shadow-xs"
+                className="w-9 h-9 rounded-xl bg-amber-500 hover:bg-amber-400 text-white transition inline-flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
                 title="เปลี่ยนสถานะโครงการ"
+                aria-label="เปลี่ยนสถานะโครงการ"
               >
                 <RefreshCw className="w-4 h-4" />
-                <span className="hidden sm:inline">เปลี่ยนสถานะ</span>
               </button>
             )}
 
             {currentUser.role === 'admin' && (
               <button
+                type="button"
                 onClick={() => onEdit(project)}
-                className="p-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white transition flex items-center gap-1.5 text-xs font-semibold"
+                className="w-9 h-9 rounded-xl bg-teal-600 hover:bg-teal-500 text-white transition inline-flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
                 title="แก้ไขข้อมูลโครงการ"
+                aria-label="แก้ไขข้อมูลโครงการ"
               >
                 <Edit className="w-4 h-4" />
-                <span className="hidden sm:inline">แก้ไข</span>
               </button>
             )}
 
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-emerald-200 hover:text-white hover:bg-emerald-700/50 transition"
+              className="w-9 h-9 rounded-xl text-emerald-200 hover:text-white hover:bg-emerald-700/50 transition inline-flex items-center justify-center shrink-0 cursor-pointer"
+              title="ปิดหน้าต่าง"
+              aria-label="ปิดหน้าต่าง"
             >
               <X className="w-5 h-5" />
             </button>
@@ -376,15 +384,16 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
         </div>
 
         {/* 8-Tab Navigation Bar (hidden in print) */}
-        <div className="bg-slate-100 border-b border-slate-200 px-4 flex gap-1 overflow-x-auto scrollbar-none py-1.5 no-print">
+        <div className="shrink-0 bg-slate-100 border-b border-slate-200 px-4 py-2 flex items-center gap-1 overflow-x-auto scrollbar-none no-print">
           {tabs.map(tab => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`shrink-0 inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap leading-normal border transition-all cursor-pointer ${
                 activeTab === tab.id
-                  ? 'bg-white text-emerald-800 shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                  ? 'bg-white text-emerald-800 shadow-xs border-slate-200'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
               {tab.title}
@@ -555,7 +564,57 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3">
                   <div className="bg-slate-50 font-bold text-slate-700 p-2.5 md:col-span-1">ผู้จัดทำ TOR / วันที่</div>
                   <div className="p-2.5 text-slate-900 md:col-span-2">
-                    {project.torAuthor || '-'} {project.torDate ? `(เมื่อ ${formatThaiDate(project.torDate)})` : ''}
+                    {(() => {
+                      const list =
+                        project.torAuthors && project.torAuthors.some(a => a.name?.trim())
+                          ? project.torAuthors.filter(a => a.name?.trim())
+                          : (project.torAuthor || '')
+                              .split(/[\n,]+/)
+                              .map(part => part.trim())
+                              .filter(Boolean)
+                              .map((part, idx) => ({
+                                id: `tor-author-view-${idx}`,
+                                name: part,
+                                position: ''
+                              }));
+
+                      if (list.length === 0) {
+                        return project.torDate ? `(เมื่อ ${formatThaiDate(project.torDate)})` : '-';
+                      }
+                      if (list.length === 1) {
+                        const a = list[0];
+                        return (
+                          <div>
+                            <span className="font-medium">
+                              {a.name}
+                              {a.position ? ` - ${a.position}` : ''}
+                            </span>
+                            {project.torDate && (
+                              <span className="text-slate-500 ml-1.5">
+                                (เมื่อ {formatThaiDate(project.torDate)})
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="space-y-1">
+                          <ol className="list-decimal list-inside space-y-1">
+                            {list.map(a => (
+                              <li key={a.id}>
+                                <span className="font-semibold">{a.name}</span>
+                                {a.position ? ` - ${a.position}` : ''}
+                              </li>
+                            ))}
+                          </ol>
+                          {project.torDate && (
+                            <div className="text-xs text-slate-500">
+                              จัดทำเมื่อ {formatThaiDate(project.torDate)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

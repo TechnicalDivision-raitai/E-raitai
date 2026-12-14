@@ -217,7 +217,7 @@ export function countCompletedSteps(p: any): number {
   // 2. ออกคำสั่งแต่งตั้งกรรมการจัดทำ TOR และราคากลาง
   if (hasText(p.torOrderNo) || hasText(p.torOrderDate) || hasNamedMember(p.torCommittees)) count += 1;
   // 3. จัดทำ TOR
-  if (hasText(p.torDate) || hasText(p.torAuthor)) count += 1;
+  if (hasText(p.torDate) || hasText(p.torAuthor) || hasNamedMember(p.torAuthors)) count += 1;
   // 4. จัดทำราคากลาง
   if (hasText(p.refPriceDate) || (p.refPrice && Number(p.refPrice) > 0)) count += 1;
   // 5. ออกคำสั่งแต่งตั้งกรรมการ (ควบคุมงาน/ตรวจรับ)
@@ -284,6 +284,7 @@ export function hasTab2OrLaterWorkflowData(p: Partial<Project> | null | undefine
     Boolean(p.torOrderNo && p.torOrderNo.trim()) ||
     Boolean(p.torOrderDate && p.torOrderDate.trim()) ||
     Boolean(p.torAuthor && p.torAuthor.trim()) ||
+    Boolean(p.torAuthors && p.torAuthors.some(a => Boolean(a?.name && a.name.trim()))) ||
     Boolean(p.torDate && p.torDate.trim()) ||
     Boolean(p.refPriceDate && p.refPriceDate.trim()) ||
     (p.refPrice !== undefined && Number(p.refPrice) > 0) ||

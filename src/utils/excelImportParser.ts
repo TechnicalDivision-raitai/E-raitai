@@ -307,15 +307,17 @@ function lookupPersonnelPosition(name: string): string {
 
 function normalizeCommitteeRole(
   rawRole: string | undefined,
-  mode: 'committee' | 'supervisor',
+  mode: 'committee' | 'supervisor' | 'tor_author',
   idx: number,
   total: number
 ): CommitteeMember['role'] {
   if (mode === 'supervisor') return 'ผู้ควบคุมงาน';
+  if (mode === 'tor_author') return 'ผู้จัดทำ TOR';
   const r = (rawRole || '').trim();
   if (r.includes('ประธาน')) return 'ประธานกรรมการ';
   if (r.includes('เลขา')) return 'กรรมการและเลขานุการ';
   if (r.includes('ควบคุมงาน')) return 'ผู้ควบคุมงาน';
+  if (r.includes('จัดทำ TOR') || r.includes('จัดทำTOR')) return 'ผู้จัดทำ TOR';
   if (r.includes('กรรมการ')) return 'กรรมการ';
 
   if (idx === 0) return 'ประธานกรรมการ';
@@ -324,7 +326,7 @@ function normalizeCommitteeRole(
 }
 
 /**
- * Smart multi-person parser for TOR committees, inspection committees, and multiple supervisors.
+ * Smart multi-person parser for TOR committees, inspection committees, TOR authors, and multiple supervisors.
  * Accepts:
  * - "นาย ก|ตำแหน่ง|ประธานกรรมการ; นาย ข|ตำแหน่ง|กรรมการ"
  * - "นาย ก (นายช่างโยธา), นาย ข (ผู้ช่วยนายช่าง)"
@@ -333,7 +335,7 @@ function normalizeCommitteeRole(
  */
 export function parseCommitteeMembers(
   raw: unknown,
-  mode: 'committee' | 'supervisor',
+  mode: 'committee' | 'supervisor' | 'tor_author',
   idPrefix: string
 ): CommitteeMember[] {
   const str = cleanString(raw);
@@ -426,7 +428,7 @@ const FIELD_ALIASES: Record<string, string[]> = {
   // หมวด 2: ข้อมูล TOR และราคากลาง
   torOrderNo: ['เลขที่คำสั่ง TOR', 'เลขที่คำสั่งTOR', 'คำสั่งTOR', 'คำสั่งแต่งตั้งTOR', 'tororderno'],
   torOrderDate: ['วันที่คำสั่ง TOR', 'วันที่คำสั่งTOR', 'tororderdate'],
-  torAuthor: ['ผู้จัดทำ TOR', 'ผู้จัดทำTOR', 'ชื่อผู้จัดทำTOR', 'torauthor'],
+  torAuthor: ['ผู้จัดทำ TOR', 'ผู้จัดทำTOR', 'ชื่อผู้จัดทำTOR', 'รายชื่อผู้จัดทำ TOR', 'คณะผู้จัดทำ TOR', 'torauthor', 'torauthors'],
   torDate: ['วันที่อนุมัติ TOR', 'วันที่จัดทำ TOR', 'วันที่TOR', 'วันที่อนุมัติTOR', 'tordate'],
   refPrice: ['ราคากลาง (บาท)', 'ราคากลาง', 'วงเงินราคากลาง', 'refprice'],
   refPriceDate: ['วันที่กำหนดราคากลาง', 'วันที่ราคากลาง', 'วันที่อนุมัติราคากลาง', 'refpricedate'],
@@ -648,7 +650,8 @@ export function parseWorkbookSheet(
     // --- Section 2: TOR & Ref Price ---
     const torOrderNo = cleanString(fields.torOrderNo);
     const torOrderDate = parseExcelDate(fields.torOrderDate);
-    const torAuthor = cleanString(fields.torAuthor);
+    const parsedTorAuthors = parseCommitteeMembers(fields.torAuthor, 'tor_author', `imp-tora-${r}`);
+    const torAuthor = parsedTorAuthors.map(a => a.name).join(', ') || cleanString(fields.torAuthor);
     const torDate = parseExcelDate(fields.torDate);
     const refPrice = parseNumberValue(fields.refPrice);
     const refPriceDate = parseExcelDate(fields.refPriceDate);
@@ -660,6 +663,7 @@ export function parseWorkbookSheet(
       torOrderNo ||
         torOrderDate ||
         torAuthor ||
+        parsedTorAuthors.length > 0 ||
         torDate ||
         (refPrice !== undefined && refPrice > 0) ||
         refPriceDate ||
@@ -1041,6 +1045,7 @@ export function parseWorkbookSheet(
         torOrderNo: torOrderNo || matchedExisting.torOrderNo,
         torOrderDate: torOrderDate || matchedExisting.torOrderDate,
         torAuthor: torAuthor || matchedExisting.torAuthor,
+        torAuthors: parsedTorAuthors.length > 0 ? parsedTorAuthors : matchedExisting.torAuthors,
         torDate: torDate || matchedExisting.torDate,
         refPrice: refPrice ?? matchedExisting.refPrice,
         refPriceDate: refPriceDate || matchedExisting.refPriceDate,
@@ -1112,6 +1117,7 @@ export function parseWorkbookSheet(
         torOrderNo: torOrderNo || undefined,
         torOrderDate: torOrderDate || undefined,
         torAuthor: torAuthor || undefined,
+        torAuthors: parsedTorAuthors.length > 0 ? parsedTorAuthors : undefined,
         torDate: torDate || undefined,
         refPrice: refPrice ?? 0,
         refPriceDate: refPriceDate || undefined,

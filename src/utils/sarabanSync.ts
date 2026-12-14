@@ -298,13 +298,28 @@ export function applySarabanQueueToProject(
       };
       break;
 
-    case 'tor_approval':
+    case 'tor_approval': {
+      const trimmedAuthors = ov.torAuthor.trim();
+      const parsedAuthors = trimmedAuthors
+        ? trimmedAuthors
+            .split(/[\n,;]+/)
+            .map(s => s.trim())
+            .filter(Boolean)
+            .map((name, idx) => ({
+              id: `saraban-tora-${item.queueId}-${idx + 1}`,
+              name,
+              position: '',
+              role: 'ผู้จัดทำ TOR' as const
+            }))
+        : undefined;
       updated = {
         ...updated,
         torDate: bookDate || updated.torDate,
-        torAuthor: ov.torAuthor.trim() || updated.torAuthor
+        torAuthor: trimmedAuthors || updated.torAuthor,
+        torAuthors: parsedAuthors && parsedAuthors.length > 0 ? parsedAuthors : updated.torAuthors
       };
       break;
+    }
 
     case 'ref_price': {
       const parsedRef = Number(ov.refPrice);
