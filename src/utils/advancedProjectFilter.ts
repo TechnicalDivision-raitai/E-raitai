@@ -129,6 +129,9 @@ export const BUDGET_FIELD_OPTIONS: Array<{ value: BudgetFieldKey; label: string 
 
 export const ATTACHMENT_CATEGORY_LABELS: Record<AttachmentFile['category'], string> = {
   approval_request: 'ใบขออนุมัติโครงการ',
+  tor_order: 'คำสั่งแต่งตั้ง กก. TOR/ราคากลาง',
+  tor_doc: 'เอกสารการจัดทำ TOR',
+  ref_price: 'เอกสารกำหนดราคากลาง',
   tor: 'TOR และราคากลาง',
   order: 'คำสั่งแต่งตั้งกรรมการ',
   contract: 'สัญญาจ้าง',
@@ -465,6 +468,9 @@ function getAttachmentTab(category: AttachmentFile['category']): number {
     case 'approval_request':
       return 1;
     case 'tor':
+    case 'tor_order':
+    case 'tor_doc':
+    case 'ref_price':
       return 2;
     case 'order':
       return 3;

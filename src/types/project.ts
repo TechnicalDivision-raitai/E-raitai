@@ -37,7 +37,7 @@ export interface AttachmentFile {
   name: string;
   size: number; // in bytes
   type: string;
-  category: 'approval_request' | 'tor' | 'order' | 'contract' | 'notice' | 'operation' | 'delivery' | 'inspection' | 'disbursement' | 'remuneration' | 'project_record' | 'other';
+  category: 'approval_request' | 'tor' | 'tor_order' | 'tor_doc' | 'ref_price' | 'order' | 'contract' | 'notice' | 'operation' | 'delivery' | 'inspection' | 'disbursement' | 'remuneration' | 'project_record' | 'other';
   uploadDate: string;
   url?: string;
   driveFileId?: string;

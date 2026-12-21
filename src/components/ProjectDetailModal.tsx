@@ -667,7 +667,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               </div>
               <SectionAttachments
                 attachments={project.attachments}
-                categories={['tor']}
+                categories={['tor_order', 'tor_doc', 'ref_price', 'tor']}
                 title="เอกสารแนบ TOR และราคากลาง"
                 canDelete={canDeleteAttachments}
                 onDeleteAttachment={handleDeleteAttachment}

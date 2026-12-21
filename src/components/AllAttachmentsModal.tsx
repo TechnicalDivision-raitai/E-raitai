@@ -15,6 +15,9 @@ interface AllAttachmentsModalProps {
 
 const CATEGORY_ORDER: AttachmentFile['category'][] = [
   'approval_request',
+  'tor_order',
+  'tor_doc',
+  'ref_price',
   'tor',
   'order',
   'contract',
@@ -30,7 +33,10 @@ const CATEGORY_ORDER: AttachmentFile['category'][] = [
 
 const CATEGORY_LABELS: Record<AttachmentFile['category'], string> = {
   approval_request: '1. ขออนุมัติโครงการ',
-  tor: '2. TOR / ราคากลาง',
+  tor_order: '2.1 คำสั่งแต่งตั้ง กก. TOR/ราคากลาง',
+  tor_doc: '2.2 เอกสารการจัดทำ TOR',
+  ref_price: '2.3 เอกสารกำหนดราคากลาง',
+  tor: '2. TOR / ราคากลาง (รวม)',
   order: '3. คำสั่งควบคุมงาน/ตรวจรับ',
   contract: '4. สัญญาจ้างและแบบแปลน',
   notice: '5. หนังสือแจ้งเข้าทำงาน',

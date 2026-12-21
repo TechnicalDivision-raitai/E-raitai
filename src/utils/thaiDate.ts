@@ -310,7 +310,16 @@ export function hasTab2OrLaterWorkflowData(p: Partial<Project> | null | undefine
           c => Boolean(c?.name && c.name.trim()) || Boolean(c?.position && c.position.trim())
         )
     ) ||
-    Boolean(p.attachments && p.attachments.some(a => a.category === 'tor'));
+    Boolean(
+      p.attachments &&
+        p.attachments.some(
+          a =>
+            a.category === 'tor' ||
+            a.category === 'tor_order' ||
+            a.category === 'tor_doc' ||
+            a.category === 'ref_price'
+        )
+    );
 
   if (hasTorData) return true;
 
@@ -661,6 +670,9 @@ export function getFirstAttachmentTab(p?: Partial<Project> | null): number {
     case 'approval_request':
       return 1;
     case 'tor':
+    case 'tor_order':
+    case 'tor_doc':
+    case 'ref_price':
       return 2;
     case 'order':
       return 3;

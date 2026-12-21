@@ -70,24 +70,24 @@ export const SARABAN_DOC_CATEGORY_META: Record<SarabanDocCategory, SarabanDocCat
     label: 'คำสั่งแต่งตั้ง กก. TOR / ราคากลาง',
     stepNo: 2,
     detailTab: 2,
-    attachmentCategory: 'tor',
-    targetSummary: 'อัปเดตเลขที่คำสั่ง วันที่คำสั่ง TOR และแนบไฟล์หมวด TOR'
+    attachmentCategory: 'tor_order',
+    targetSummary: 'อัปเดตเลขที่คำสั่ง วันที่คำสั่ง TOR และแนบไฟล์คำสั่งแต่งตั้ง กก. TOR/ราคากลาง'
   },
   tor_approval: {
     code: 'tor_approval',
     label: 'ขออนุมัติ / จัดทำ TOR',
     stepNo: 3,
     detailTab: 2,
-    attachmentCategory: 'tor',
-    targetSummary: 'อัปเดตวันที่จัดทำ TOR ผู้จัดทำ และแนบไฟล์หมวด TOR'
+    attachmentCategory: 'tor_doc',
+    targetSummary: 'อัปเดตวันที่จัดทำ TOR ผู้จัดทำ และแนบไฟล์เอกสารการจัดทำ TOR'
   },
   ref_price: {
     code: 'ref_price',
     label: 'ขออนุมัติราคากลาง',
     stepNo: 4,
     detailTab: 2,
-    attachmentCategory: 'tor',
-    targetSummary: 'อัปเดตวันที่ราคากลาง วงเงินราคากลาง และแนบไฟล์หมวด TOR'
+    attachmentCategory: 'ref_price',
+    targetSummary: 'อัปเดตวันที่ราคากลาง วงเงินราคากลาง และแนบไฟล์เอกสารกำหนดราคากลาง'
   },
   inspect_order: {
     code: 'inspect_order',
