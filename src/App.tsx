@@ -77,7 +77,8 @@ import {
   getCurrentThaiFiscalYear,
   calculateProjectProgress,
   isProjectCompletedOrDisbursed,
-  formatThaiDateTime
+  formatThaiDateTime,
+  upgradeSourcingStatusForProjects
 } from './utils/thaiDate';
 import { enrichProjectsWithKnownDirectory } from './utils/projectEnrichment';
 import { mergePersonnelNamesInProjects } from './utils/personnelMerge';
@@ -120,12 +121,14 @@ type MapReturnOrigin =
   | { kind: 'repair_requests'; requestId?: string; reopenModal: boolean };
 
 export default function App() {
-  const [projects, setProjects] = useState<Project[]>(() =>
-    getStoredProjects().map(p => ({
+  const [projects, setProjects] = useState<Project[]>(() => {
+    const stored = getStoredProjects();
+    const { projects: upgraded } = upgradeSourcingStatusForProjects(stored);
+    return upgraded.map(p => ({
       ...p,
       progressPercent: calculateProjectProgress(p)
-    }))
-  );
+    }));
+  });
   const [repairRequests, setRepairRequests] = useState<RepairRequest[]>(() =>
     getStoredRepairRequests()
   );
@@ -202,7 +205,8 @@ export default function App() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.projectId) {
-          return getStoredProjects().find(p => p.id === parsed.projectId) || null;
+          const { projects: upgraded } = upgradeSourcingStatusForProjects(getStoredProjects());
+          return upgraded.find(p => p.id === parsed.projectId) || null;
         }
       }
     } catch {
@@ -516,7 +520,9 @@ export default function App() {
         if (res.success) {
           if (Array.isArray(res.projects) && res.projects.length > 0) {
             const { projects: enrichedRaw, stats } = enrichProjectsWithKnownDirectory(res.projects);
-            const enriched = enrichedRaw.map(p => ({
+            const { projects: sourcingUpgraded, updatedCount: sourcingUpgradedCount } =
+              upgradeSourcingStatusForProjects(enrichedRaw);
+            const enriched = sourcingUpgraded.map(p => ({
               ...p,
               progressPercent: calculateProjectProgress(p)
             }));
@@ -527,20 +533,27 @@ export default function App() {
             );
 
             const activeUser = getStoredUser();
-            if (stats.updatedProjectsCount > 0 && activeUser?.role === 'admin') {
-              const summaryParts: string[] = [];
-              if (stats.filledPositionsCount > 0) {
-                summaryParts.push(`ตำแหน่ง ${stats.filledPositionsCount} รายชื่อ`);
+            if ((stats.updatedProjectsCount > 0 || sourcingUpgradedCount > 0) && activeUser?.role === 'admin') {
+              if (stats.updatedProjectsCount > 0) {
+                const summaryParts: string[] = [];
+                if (stats.filledPositionsCount > 0) {
+                  summaryParts.push(`ตำแหน่ง ${stats.filledPositionsCount} รายชื่อ`);
+                }
+                const contractorFields = stats.filledContractorTaxIdCount + stats.filledContractorContactCount;
+                if (contractorFields > 0) {
+                  summaryParts.push(`ข้อมูลผู้รับจ้าง ${stats.filledContractorProjectsCount} โครงการ`);
+                }
+                showToast(
+                  `เติมข้อมูลที่เคยบันทึกไว้อัตโนมัติ (${summaryParts.join(' • ')}) ใน ${stats.updatedProjectsCount} โครงการแล้ว`,
+                  'success'
+                );
+              } else {
+                showToast(
+                  `อัปเดตสถานะ "อยู่ระหว่างสรรหา" สำหรับโครงการที่บันทึกราคากลางแล้ว (${sourcingUpgradedCount} โครงการ)`,
+                  'success'
+                );
               }
-              const contractorFields = stats.filledContractorTaxIdCount + stats.filledContractorContactCount;
-              if (contractorFields > 0) {
-                summaryParts.push(`ข้อมูลผู้รับจ้าง ${stats.filledContractorProjectsCount} โครงการ`);
-              }
-              showToast(
-                `เติมข้อมูลที่เคยบันทึกไว้อัตโนมัติ (${summaryParts.join(' • ')}) ใน ${stats.updatedProjectsCount} โครงการแล้ว`,
-                'success'
-              );
-              // Persist enriched fields back to Google Sheet
+              // Persist enriched/upgraded fields back to Google Sheet
               syncProjectsToGoogleSheet(enriched).catch(() => {});
             } else {
               showToast(`ดึงข้อมูลจาก Google Sheet อัตโนมัติสำเร็จ (${enriched.length} รายการ)`, 'success');
@@ -548,12 +561,17 @@ export default function App() {
           }
           setSyncStatus('synced');
         } else {
-          // Offline fallback: enrich locally stored projects if any known blanks exist
+          // Offline fallback: enrich locally stored projects & upgrade ref-price sourcing status
           const localProjects = getStoredProjects();
           const { projects: enrichedLocal, stats } = enrichProjectsWithKnownDirectory(localProjects);
-          if (stats.updatedProjectsCount > 0 && getStoredUser()?.role === 'admin') {
-            setProjects(enrichedLocal);
-            saveStoredProjects(enrichedLocal);
+          const { projects: sourcingUpgradedLocal, updatedCount: sourcingLocalCount } =
+            upgradeSourcingStatusForProjects(enrichedLocal);
+          if (
+            (stats.updatedProjectsCount > 0 || sourcingLocalCount > 0) &&
+            getStoredUser()?.role === 'admin'
+          ) {
+            setProjects(sourcingUpgradedLocal);
+            saveStoredProjects(sourcingUpgradedLocal);
           }
           setSyncStatus('error');
         }
@@ -583,8 +601,21 @@ export default function App() {
       ]);
       if (res.success) {
         if (Array.isArray(res.projects) && res.projects.length > 0) {
-          setProjects(res.projects);
-          saveStoredProjects(res.projects);
+          const { projects: enrichedRaw, stats } = enrichProjectsWithKnownDirectory(res.projects);
+          const { projects: sourcingUpgraded, updatedCount: sourcingCount } =
+            upgradeSourcingStatusForProjects(enrichedRaw);
+          const finalProjects = sourcingUpgraded.map(p => ({
+            ...p,
+            progressPercent: calculateProjectProgress(p)
+          }));
+          setProjects(finalProjects);
+          saveStoredProjects(finalProjects);
+          setSelectedProjectForDetail(prev =>
+            prev ? finalProjects.find(p => p.id === prev.id) || prev : null
+          );
+          if ((stats.updatedProjectsCount > 0 || sourcingCount > 0) && getStoredUser()?.role === 'admin') {
+            syncProjectsToGoogleSheet(finalProjects).catch(() => {});
+          }
         }
         setSyncStatus('synced');
         showToast('ซิงค์ข้อมูล Google Sheet ล่าสุดเรียบร้อยแล้ว', 'success');
@@ -1629,6 +1660,11 @@ export default function App() {
                 setSelectedDetailTab(tab || 1);
               }}
               onUpdateProject={handleUpdateSingleProject}
+              onOpenAttachments={p => setSelectedProjectForAttachments(p)}
+              onEditProject={p => {
+                setProjectToEdit(p);
+                setIsProjectModalOpen(true);
+              }}
               sarabanQueueItems={sarabanQueueItems}
               sarabanQueueLoading={sarabanQueueLoading}
               sarabanNeedsScriptUpdate={sarabanNeedsScriptUpdate}

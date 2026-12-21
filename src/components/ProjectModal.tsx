@@ -1875,9 +1875,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       deliveries: cleanedDeliveries
     };
 
+    const derivedOnSave = deriveProjectStatusFromData(baseFormData);
     const finalStatus =
       !hasManualStatusChange && baseFormData.status === 'delivered' && cleanedDeliveries.length === 0
-        ? deriveProjectStatusFromData(baseFormData)
+        ? derivedOnSave
+        : !hasManualStatusChange &&
+          (baseFormData.status === 'not_started' || baseFormData.status === 'procurement_tor') &&
+          derivedOnSave === 'procurement_sourcing'
+        ? 'procurement_sourcing'
         : baseFormData.status;
 
     const finalFormData: Project = {
@@ -2366,6 +2371,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   >
                     <option value="not_started">ยังไม่เริ่มดำเนินการ</option>
                     <option value="procurement_tor">จัดทำ TOR/ราคากลาง</option>
+                    <option value="procurement_sourcing">อยู่ระหว่างสรรหา</option>
                     <option value="contracted">ลงนามสัญญาแล้ว</option>
                     <option value="in_progress">อยู่ระหว่างดำเนินการ</option>
                     <option value="delivered">ส่งมอบงานแล้ว รอตรวจรับ</option>
@@ -3084,7 +3090,27 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     <input
                       type="date"
                       value={formData.refPriceDate || ''}
-                      onChange={e => setFormData({ ...formData, refPriceDate: e.target.value })}
+                      onChange={e => {
+                        const nextDate = e.target.value;
+                        setFormData(prev => {
+                          const next = { ...prev, refPriceDate: nextDate };
+                          const derived = deriveProjectStatusFromData(next);
+                          baselineDerivedRef.current = derived;
+                          if (
+                            !hasManualStatusChange &&
+                            (prev.status === 'not_started' ||
+                              prev.status === 'procurement_tor' ||
+                              prev.status === 'procurement_sourcing') &&
+                            (derived === 'not_started' ||
+                              derived === 'procurement_tor' ||
+                              derived === 'procurement_sourcing') &&
+                            prev.status !== derived
+                          ) {
+                            return { ...next, status: derived };
+                          }
+                          return next;
+                        });
+                      }}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />
                   </div>
@@ -3096,7 +3122,27 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     <input
                       type="number"
                       value={formData.refPrice || ''}
-                      onChange={e => setFormData({ ...formData, refPrice: Number(e.target.value) })}
+                      onChange={e => {
+                        const nextRefPrice = Number(e.target.value);
+                        setFormData(prev => {
+                          const next = { ...prev, refPrice: nextRefPrice };
+                          const derived = deriveProjectStatusFromData(next);
+                          baselineDerivedRef.current = derived;
+                          if (
+                            !hasManualStatusChange &&
+                            (prev.status === 'not_started' ||
+                              prev.status === 'procurement_tor' ||
+                              prev.status === 'procurement_sourcing') &&
+                            (derived === 'not_started' ||
+                              derived === 'procurement_tor' ||
+                              derived === 'procurement_sourcing') &&
+                            prev.status !== derived
+                          ) {
+                            return { ...next, status: derived };
+                          }
+                          return next;
+                        });
+                      }}
                       placeholder="0.00"
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />

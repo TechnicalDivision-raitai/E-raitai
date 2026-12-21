@@ -6,6 +6,7 @@ import {
   Clock,
   Paperclip,
   Eye,
+  Edit,
   AlertCircle,
   ArrowDownToLine
 } from 'lucide-react';
@@ -24,6 +25,8 @@ interface MyInboxViewProps {
   currentUser: UserProfile;
   onSelectProject: (p: Project, tab?: number) => void;
   onUpdateProject: (p: Project) => void;
+  onEditProject?: (p: Project) => void;
+  onOpenAttachments?: (p: Project) => void;
   sarabanQueueItems: SarabanQueueItem[];
   sarabanQueueLoading: boolean;
   sarabanNeedsScriptUpdate: boolean;
@@ -49,6 +52,8 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
   currentUser,
   onSelectProject,
   onUpdateProject,
+  onEditProject,
+  onOpenAttachments,
   sarabanQueueItems,
   sarabanQueueLoading,
   sarabanNeedsScriptUpdate,
@@ -101,6 +106,7 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
       inputOptions: {
         not_started: STATUS_LABELS.not_started,
         procurement_tor: STATUS_LABELS.procurement_tor,
+        procurement_sourcing: STATUS_LABELS.procurement_sourcing,
         contracted: STATUS_LABELS.contracted,
         in_progress: STATUS_LABELS.in_progress,
         delivered: STATUS_LABELS.delivered,
@@ -149,6 +155,8 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
       case 'overdue':
         return 'bg-rose-50 text-rose-800 border-2 border-rose-400 shadow-[0_0_10px_rgba(251,113,133,0.45)]';
       case 'procurement_tor':
+        return 'bg-amber-50 text-amber-900 border-2 border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]';
+      case 'procurement_sourcing':
         return 'bg-sky-50 text-sky-900 border-2 border-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.45)]';
       case 'contracted':
         return 'bg-blue-50 text-blue-800 border-2 border-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.45)]';
@@ -273,14 +281,13 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
                 <th className="p-3">ชื่อโครงการ / สถานที่</th>
                 <th className="p-3">เลขที่สัญญาจ้าง / ผู้รับผิดชอบ</th>
                 <th className="p-3 text-center">สถานะโครงการ / รับทราบ</th>
-                <th className="p-3 text-center">ไฟล์แนบ</th>
                 <th className="p-3 text-center">การกระทำ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {myProjects.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-gray-400">
+                  <td colSpan={6} className="p-8 text-center text-gray-400">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <CheckCircle2 className="w-8 h-8 text-emerald-400" />
                       <p className="text-sm font-medium">ไม่มีงานหรือโครงการค้างดำเนินการในกล่องงานขณะนี้</p>
@@ -413,47 +420,66 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
                         </div>
                       </td>
 
-                      {/* ไฟล์แนบ */}
-                      <td className="p-3 text-center whitespace-nowrap">
-                        {p.fileUrl || (p.attachments && p.attachments.length > 0) ? (
-                          <a
-                            href={p.fileUrl || '#'}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={e => {
-                              if (!p.fileUrl) {
-                                e.preventDefault();
-                                onSelectProject(p);
-                              }
-                            }}
-                            className="inline-flex items-center px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-medium transition"
-                          >
-                            <Paperclip className="w-3.5 h-3.5 mr-1" />
-                            <span>เปิดดูไฟล์</span>
-                          </a>
-                        ) : (
-                          <span className="text-gray-300">-</span>
-                        )}
-                      </td>
-
                       {/* การกระทำ (ซ่อนปุ่มเปลี่ยนสถานะในสิทธิ์ staff ตามข้อ 7) */}
-                      <td className="p-3 text-center whitespace-nowrap space-x-1.5">
-                        {currentUser.role === 'admin' && (
+                      <td className="p-3 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center justify-center gap-1">
+                          {currentUser.role === 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateStatus(p)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded-lg transition font-medium mr-0.5"
+                              title="เปลี่ยนสถานะการดำเนินงาน"
+                            >
+                              เปลี่ยนสถานะ
+                            </button>
+                          )}
                           <button
-                            onClick={() => handleUpdateStatus(p)}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded-lg transition font-medium"
-                            title="เปลี่ยนสถานะการดำเนินงาน"
+                            type="button"
+                            onClick={() => onSelectProject(p)}
+                            className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-100/60 rounded-lg transition"
+                            title="ดูรายละเอียดโครงการ"
                           >
-                            เปลี่ยนสถานะ
+                            <Eye className="w-4 h-4" />
                           </button>
-                        )}
-                        <button
-                          onClick={() => onSelectProject(p)}
-                          className="text-gray-600 hover:text-emerald-700 p-1 rounded-md"
-                          title="ดูรายละเอียดโครงการ"
-                        >
-                          <Eye className="w-4 h-4 inline" />
-                        </button>
+                          {currentUser.role === 'admin' && onEditProject && (
+                            <button
+                              type="button"
+                              onClick={() => onEditProject(p)}
+                              className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-100/60 rounded-lg transition"
+                              title="แก้ไขข้อมูลโครงการ"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                          )}
+                          {p.attachments && p.attachments.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onOpenAttachments ? onOpenAttachments(p) : onSelectProject(p)
+                              }
+                              className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg transition relative"
+                              title={`เปิดดูไฟล์แนบทั้งหมดใน Google Drive (${p.attachments.length} ไฟล์)`}
+                            >
+                              <Paperclip className="w-4 h-4" />
+                              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-emerald-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs tabular-nums">
+                                {p.attachments.length}
+                              </span>
+                            </button>
+                          ) : p.fileUrl ? (
+                            <a
+                              href={p.fileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg transition relative inline-flex items-center justify-center"
+                              title="เปิดดูไฟล์แนบใน Google Drive (1 ไฟล์)"
+                            >
+                              <Paperclip className="w-4 h-4" />
+                              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-emerald-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs tabular-nums">
+                                1
+                              </span>
+                            </a>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );

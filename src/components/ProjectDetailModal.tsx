@@ -257,6 +257,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
       inputOptions: {
         not_started: STATUS_LABELS.not_started,
         procurement_tor: STATUS_LABELS.procurement_tor,
+        procurement_sourcing: STATUS_LABELS.procurement_sourcing,
         contracted: STATUS_LABELS.contracted,
         in_progress: STATUS_LABELS.in_progress,
         delivered: STATUS_LABELS.delivered,

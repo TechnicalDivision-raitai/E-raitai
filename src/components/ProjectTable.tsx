@@ -832,6 +832,8 @@ export const ProjectTable: React.FC<ProjectTableProps> = ({
                               ? 'bg-blue-100 text-blue-800 border border-blue-200'
                               : p.status === 'delivered'
                               ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                              : p.status === 'procurement_sourcing'
+                              ? 'bg-sky-100 text-sky-800 border border-sky-200'
                               : p.status === 'procurement_tor'
                               ? 'bg-amber-100 text-amber-800 border border-amber-200'
                               : 'bg-slate-100 text-slate-700 border border-slate-200'

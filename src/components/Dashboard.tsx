@@ -59,7 +59,7 @@ function classifyProjectBucket(p: Project): SummaryBucketKey {
   if (p.status === 'completed' || isProjectCompletedOrDisbursed(p)) return 'completed';
   const rem = p.endDate ? getDaysRemaining(p.endDate) : null;
   if (p.status === 'overdue' || (rem && rem.isOverdue)) return 'overdue';
-  if (p.status === 'not_started' || p.status === 'procurement_tor') return 'pending';
+  if (p.status === 'not_started' || p.status === 'procurement_tor' || p.status === 'procurement_sourcing') return 'pending';
   return 'in_progress';
 }
 
@@ -497,6 +497,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <option value="all">ทั้งหมด</option>
               <option value="not_started">ยังไม่เริ่มดำเนินการ</option>
               <option value="procurement_tor">จัดทำ TOR/ราคากลาง</option>
+              <option value="procurement_sourcing">อยู่ระหว่างสรรหา</option>
               <option value="contracted">ลงนามสัญญาแล้ว</option>
               <option value="in_progress">อยู่ระหว่างดำเนินการ</option>
               <option value="delivered">ส่งมอบงานแล้ว รอตรวจรับ</option>
@@ -1315,6 +1316,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                 ? 'text-slate-400 line-through'
                                 : p.status === 'inspected'
                                 ? 'text-indigo-700'
+                                : p.status === 'procurement_sourcing'
+                                ? 'text-sky-700'
                                 : 'text-amber-700'
                             }`}
                           >

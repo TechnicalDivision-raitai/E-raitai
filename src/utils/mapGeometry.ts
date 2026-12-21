@@ -231,6 +231,13 @@ export function getStatusMapVisual(status: ProjectStatus): {
         dotClass: 'bg-slate-400',
         badgeClass: 'bg-slate-100 text-slate-700 border-slate-300'
       };
+    case 'procurement_sourcing':
+      return {
+        stroke: '#0ea5e9',
+        label: 'อยู่ระหว่างสรรหา',
+        dotClass: 'bg-sky-500',
+        badgeClass: 'bg-sky-100 text-sky-800 border-sky-300'
+      };
     default:
       return {
         stroke: '#f59e0b',

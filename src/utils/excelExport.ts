@@ -5,6 +5,7 @@ import { formatThaiDate } from './thaiDate';
 export const STATUS_LABELS: Record<string, string> = {
   not_started: 'ยังไม่เริ่มดำเนินการ',
   procurement_tor: 'จัดทำ TOR/ราคากลาง',
+  procurement_sourcing: 'อยู่ระหว่างสรรหา',
   contracted: 'ลงนามสัญญาแล้ว',
   in_progress: 'อยู่ระหว่างดำเนินการ',
   delivered: 'ส่งมอบงานแล้ว รอตรวจรับ',

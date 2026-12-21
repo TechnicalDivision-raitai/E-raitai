@@ -233,6 +233,7 @@ export function parseProjectStatus(raw: unknown): ProjectStatus | undefined {
   const validCodes: ProjectStatus[] = [
     'not_started',
     'procurement_tor',
+    'procurement_sourcing',
     'contracted',
     'in_progress',
     'delivered',
@@ -256,6 +257,7 @@ export function parseProjectStatus(raw: unknown): ProjectStatus | undefined {
     return 'in_progress';
   }
   if (str.includes('ลงนาม') || str.includes('สัญญาแล้ว') || str.includes('รอเข้าทำงาน')) return 'contracted';
+  if (str.includes('สรรหา') || str.includes('sourcing')) return 'procurement_sourcing';
   if (str.includes('tor') || str.includes('ราคากลาง') || str.includes('จัดซื้อ') || str.includes('จัดจ้าง')) {
     return 'procurement_tor';
   }
@@ -1085,7 +1087,11 @@ export function parseWorkbookSheet(
       // If no explicit status was provided in Excel, advance status if new workflow stages were added
       if (!explicitStatus) {
         const derived = deriveProjectStatusFromData(project);
-        if (project.status === 'not_started' || derived === 'completed') {
+        if (
+          project.status === 'not_started' ||
+          (project.status === 'procurement_tor' && derived !== 'not_started' && derived !== 'procurement_tor') ||
+          derived === 'completed'
+        ) {
           project.status = derived;
         }
       }

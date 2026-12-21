@@ -173,6 +173,19 @@ export function hasProjectApprovalData(p: Partial<Project> | null | undefined): 
   );
 }
 
+/**
+ * Checks whether reference price (ราคากลาง) has been recorded in the system
+ */
+export function hasRefPriceData(p: Partial<Project> | null | undefined): boolean {
+  if (!p) return false;
+  const rawPrice = String(p.refPrice ?? '').replace(/,/g, '').trim();
+  const numericPrice = rawPrice ? Number(rawPrice) : 0;
+  const hasPrice = !isNaN(numericPrice) && numericPrice > 0;
+  const rawDate = String(p.refPriceDate ?? '').trim();
+  const hasDate = Boolean(rawDate && rawDate !== '-');
+  return hasPrice || hasDate;
+}
+
 export function hasWorkNoticeRecordData(w: Partial<WorkNotice> | null | undefined): boolean {
   if (!w) return false;
   return Boolean(
@@ -410,12 +423,47 @@ export function deriveProjectStatusFromData(p: Partial<Project> | null | undefin
     return 'contracted';
   }
 
-  // 6. ขออนุมัติโครงการ หรือ จัดทำ TOR / ราคากลาง / คำสั่งแต่งตั้งกรรมการ
+  // 6. บันทึกราคากลางแล้ว -> อยู่ระหว่างสรรหา
+  if (hasRefPriceData(p)) {
+    return 'procurement_sourcing';
+  }
+
+  // 7. ขออนุมัติโครงการ หรือ จัดทำ TOR / คำสั่งแต่งตั้งกรรมการ
   if (hasProjectApprovalData(p) || hasTab2OrLaterWorkflowData(p)) {
     return 'procurement_tor';
   }
 
   return 'not_started';
+}
+
+/**
+ * Automatically upgrades existing projects that already have reference price (ราคากลาง) saved
+ * from 'not_started' / 'procurement_tor' to 'procurement_sourcing' (อยู่ระหว่างสรรหา)
+ */
+export function upgradeSourcingStatusForProjects(list: Project[]): {
+  projects: Project[];
+  updatedCount: number;
+} {
+  let updatedCount = 0;
+  const nextProjects = list.map(p => {
+    if (
+      (p.status === 'not_started' || p.status === 'procurement_tor') &&
+      deriveProjectStatusFromData(p) === 'procurement_sourcing'
+    ) {
+      updatedCount += 1;
+      const upgraded: Project = {
+        ...p,
+        status: 'procurement_sourcing',
+        statusUpdatedAt: p.statusUpdatedAt || formatThaiDateTime()
+      };
+      return {
+        ...upgraded,
+        progressPercent: calculateProjectProgress(upgraded)
+      };
+    }
+    return p;
+  });
+  return { projects: nextProjects, updatedCount };
 }
 
 export interface WorkNoticeAlertInfo {

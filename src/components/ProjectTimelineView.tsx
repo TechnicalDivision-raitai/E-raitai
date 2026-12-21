@@ -212,7 +212,7 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
       name: 'จัดทำสัญญาจ้าง',
       shortName: 'สัญญาจ้าง',
       description: p.contractorName ? `คู่สัญญา: ${p.contractorName}` : 'ลงนามสัญญาจ้างโครงการ',
-      status: hasContract ? 'completed' : 'pending',
+      status: hasContract ? 'completed' : p.status === 'procurement_sourcing' ? 'in_progress' : 'pending',
       date: p.contractDate,
       referenceNo: p.contractNo
     };
@@ -577,6 +577,8 @@ export const ProjectTimelineView: React.FC<ProjectTimelineViewProps> = ({
                               ? 'text-teal-700'
                               : p.status === 'overdue'
                               ? 'text-rose-700'
+                              : p.status === 'procurement_sourcing'
+                              ? 'text-sky-700'
                               : 'text-emerald-700'
                           }`}
                         >

@@ -635,8 +635,8 @@ export const INITIAL_PROJECTS: Project[] = [
         uploadDate: '2025-01-12'
       }
     ],
-    status: 'procurement_tor',
-    progressPercent: 10,
+    status: 'procurement_sourcing',
+    progressPercent: 33,
     createdAt: '2024-12-20T11:00:00Z',
     updatedAt: '2025-01-16T10:00:00Z'
   },

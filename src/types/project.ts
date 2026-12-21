@@ -1,13 +1,14 @@
 export type ProjectStatus =
-  | 'not_started'       // ยังไม่เริ่มดำเนินการ
-  | 'procurement_tor'   // อยู่ระหว่างจัดทำ TOR/ราคากลาง
-  | 'contracted'        // ลงนามสัญญาแล้ว/รอเข้าทำงาน
-  | 'in_progress'       // อยู่ระหว่างดำเนินงาน
-  | 'delivered'         // ส่งมอบงานแล้ว รอตรวจรับ
-  | 'inspected'         // ตรวจรับงานแล้ว รอเบิกจ่าย
-  | 'completed'         // ดำเนินการแล้วเสร็จ (เบิกจ่ายเรียบร้อย)
-  | 'overdue'           // เกินกำหนดสัญญา
-  | 'cancelled';        // ยกเลิกโครงการ
+  | 'not_started'           // ยังไม่เริ่มดำเนินการ
+  | 'procurement_tor'       // อยู่ระหว่างจัดทำ TOR/ราคากลาง
+  | 'procurement_sourcing'  // อยู่ระหว่างสรรหา
+  | 'contracted'            // ลงนามสัญญาแล้ว/รอเข้าทำงาน
+  | 'in_progress'           // อยู่ระหว่างดำเนินงาน
+  | 'delivered'             // ส่งมอบงานแล้ว รอตรวจรับ
+  | 'inspected'             // ตรวจรับงานแล้ว รอเบิกจ่าย
+  | 'completed'             // ดำเนินการแล้วเสร็จ (เบิกจ่ายเรียบร้อย)
+  | 'overdue'               // เกินกำหนดสัญญา
+  | 'cancelled';            // ยกเลิกโครงการ
 
 export type BudgetCategory = string;
 
