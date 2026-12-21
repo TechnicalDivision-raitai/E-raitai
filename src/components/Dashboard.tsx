@@ -24,6 +24,8 @@ import {
   formatThaiDate,
   getDaysRemaining,
   getWorkNoticeAlert,
+  hasProjectApprovalData,
+  hasTab2OrLaterWorkflowData,
   isProjectCompletedOrDisbursed
 } from '../utils/thaiDate';
 import { STATUS_LABELS } from '../utils/excelExport';
@@ -59,7 +61,13 @@ function classifyProjectBucket(p: Project): SummaryBucketKey {
   if (p.status === 'completed' || isProjectCompletedOrDisbursed(p)) return 'completed';
   const rem = p.endDate ? getDaysRemaining(p.endDate) : null;
   if (p.status === 'overdue' || (rem && rem.isOverdue)) return 'overdue';
-  if (p.status === 'not_started' || p.status === 'procurement_tor' || p.status === 'procurement_sourcing') return 'pending';
+  if (
+    p.status === 'not_started' &&
+    !hasProjectApprovalData(p) &&
+    !hasTab2OrLaterWorkflowData(p)
+  ) {
+    return 'pending';
+  }
   return 'in_progress';
 }
 
