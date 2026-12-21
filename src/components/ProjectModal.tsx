@@ -1750,6 +1750,142 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     );
   };
 
+  const TAB5_ATTACHMENT_CATEGORIES: AttachmentFile['category'][] = [
+    'notice',
+    'operation',
+    'delivery',
+    'inspection',
+    'disbursement'
+  ];
+
+  const renderStepAttachmentStatusBadge = (category: AttachmentFile['category']) => {
+    const count = formData.attachments.filter(a => a.category === category).length;
+    if (count > 0) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 tabular-nums whitespace-nowrap">
+          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+          <span>แนบแล้ว {count} ไฟล์</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white text-slate-500 border border-slate-200 whitespace-nowrap">
+        <span>ยังไม่มีไฟล์แนบ</span>
+      </span>
+    );
+  };
+
+  const renderStepAttachmentButtons = (
+    category: AttachmentFile['category'],
+    uploadLabel: string
+  ) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-900 rounded-lg text-[11px] font-semibold border border-emerald-300 transition whitespace-nowrap">
+        <Upload className="w-3 h-3" />
+        <span>{uploadLabel}</span>
+        <input
+          type="file"
+          multiple
+          onChange={e => handleFileUpload(e, category)}
+          className="hidden"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={() => toggleDriveLinkForm(category)}
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition whitespace-nowrap ${
+          openDriveLinkTarget === category
+            ? 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700'
+            : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border-sky-300'
+        }`}
+        title="แนบลิงก์ Google Drive (URL) ในขั้นตอนนี้"
+      >
+        <Link2 className="w-3 h-3" />
+        <span>+ ลิงก์ Drive</span>
+      </button>
+    </div>
+  );
+
+  const renderStepAttachmentItem = (att: AttachmentFile) => (
+    <div
+      key={att.id}
+      className="flex flex-wrap items-center justify-between gap-2 p-2 bg-emerald-50/70 rounded-lg border border-emerald-200 text-xs text-emerald-900"
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        {att.size === 0 ? (
+          <Link2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+        ) : (
+          <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        )}
+        <span className="font-medium truncate">{att.name}</span>
+        <span className="text-[10px] text-emerald-700 shrink-0">
+          ({att.size > 0 ? `${(att.size / 1024).toFixed(1)} KB` : 'ลิงก์ Drive'})
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <select
+          value={att.category}
+          onChange={e => {
+            const nextCat = e.target.value as AttachmentFile['category'];
+            setFormData(prev => ({
+              ...prev,
+              attachments: prev.attachments.map(item =>
+                item.id === att.id ? { ...item, category: nextCat } : item
+              )
+            }));
+          }}
+          className="px-2 py-0.5 bg-white border border-emerald-300 rounded-md text-[10px] font-semibold text-emerald-900 focus:outline-hidden"
+          title="เปลี่ยนหมวดหมู่การแสดงผลในหน้ารายละเอียด"
+        >
+          {TAB5_ATTACHMENT_CATEGORIES.map(cat => (
+            <option key={cat} value={cat}>
+              {ATTACHMENT_CATEGORY_LABELS[cat]}
+            </option>
+          ))}
+        </select>
+        {att.url && (
+          <a
+            href={att.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2 py-0.5 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 rounded-md transition inline-flex items-center gap-1 font-bold text-[10px]"
+            title="เปิดดูไฟล์ใน Google Drive"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Drive</span>
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={() => removeAttachment(att.id, att.name)}
+          className="px-2 py-0.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-md transition inline-flex items-center gap-1 text-[10px] font-semibold"
+          title="ลบไฟล์แนบ"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>ลบ</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderStepAttachmentsSection = (
+    category: AttachmentFile['category'],
+    drivePlaceholder: string
+  ) => {
+    const stepAtts = formData.attachments.filter(a => a.category === category);
+    const hasFormOpen = openDriveLinkTarget === category;
+    if (stepAtts.length === 0 && !hasFormOpen) return null;
+
+    return (
+      <div className="pt-2 border-t border-slate-200/80 space-y-1.5">
+        {renderDriveLinkInlineForm(category, drivePlaceholder)}
+        {stepAtts.length > 0 && (
+          <div className="space-y-1">{stepAtts.map(renderStepAttachmentItem)}</div>
+        )}
+      </div>
+    );
+  };
+
   const removeAttachment = (id: string, fileName?: string) => {
     const targetAtt = formData.attachments.find(a => a.id === id);
     void confirmAndTrashDriveAttachment({
@@ -3737,22 +3873,26 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
               {/* Step 1: แจ้งเข้าทำงาน */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
                       1
                     </span>
                     <span className="text-xs font-bold text-slate-800">
                       หนังสือแจ้งเข้าทำงาน ({formData.workNotices.length} รายการ)
                     </span>
+                    {renderStepAttachmentStatusBadge('notice')}
                   </div>
-                  <button
-                    type="button"
-                    onClick={addWorkNotice}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> เพิ่มการแจ้งเข้าทำงาน
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {renderStepAttachmentButtons('notice', 'แนบหนังสือแจ้งเข้าทำงาน')}
+                    <button
+                      type="button"
+                      onClick={addWorkNotice}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> เพิ่มการแจ้งเข้าทำงาน
+                    </button>
+                  </div>
                 </div>
 
                 {getWorkNoticeAlert(formData).hasAlert && (
@@ -3830,13 +3970,15 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     </div>
                   </div>
                 ))}
+
+                {renderStepAttachmentsSection('notice', 'เช่น หนังสือแจ้งเข้าทำงาน.pdf')}
               </div>
 
               {/* Step 2: ส่งมอบงาน */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
                       2
                     </span>
                     <span className="text-xs font-bold text-slate-800">
@@ -3845,14 +3987,18 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                         ? ` / รอกรอก ${formData.deliveries.length - formData.deliveries.filter(hasDeliveryRecordData).length}`
                         : ''})
                     </span>
+                    {renderStepAttachmentStatusBadge('delivery')}
                   </div>
-                  <button
-                    type="button"
-                    onClick={addDelivery}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> เพิ่มการส่งมอบงาน
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {renderStepAttachmentButtons('delivery', 'แนบหนังสือส่งมอบงาน')}
+                    <button
+                      type="button"
+                      onClick={addDelivery}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> เพิ่มการส่งมอบงาน
+                    </button>
+                  </div>
                 </div>
 
                 {formData.deliveries.map((del, idx) => {
@@ -3999,34 +4145,28 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     </div>
                   );
                 })}
+
+                {renderStepAttachmentsSection('delivery', 'เช่น หนังสือส่งมอบงาน งวดที่ 1.pdf')}
               </div>
 
               {/* Step 3: ตรวจรับงาน */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
                       3
                     </span>
                     <span className="text-xs font-bold text-slate-800">
                       ผลการตรวจรับงาน ({formData.inspections.length} ครั้ง)
                     </span>
+                    {renderStepAttachmentStatusBadge('inspection')}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-100/80 hover:bg-emerald-200/80 text-emerald-900 rounded-lg text-[11px] font-semibold border border-emerald-300 transition whitespace-nowrap">
-                      <Upload className="w-3 h-3" />
-                      <span>แนบใบตรวจรับงาน</span>
-                      <input
-                        type="file"
-                        multiple
-                        onChange={e => handleFileUpload(e, 'inspection')}
-                        className="hidden"
-                      />
-                    </label>
+                    {renderStepAttachmentButtons('inspection', 'แนบใบตรวจรับงาน')}
                     <button
                       type="button"
                       onClick={addInspection}
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" /> เพิ่มการตรวจรับงาน
                     </button>
@@ -4108,26 +4248,32 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     </div>
                   </div>
                 ))}
+
+                {renderStepAttachmentsSection('inspection', 'เช่น ใบตรวจรับงานจ้าง.pdf')}
               </div>
 
               {/* Step 4: จัดทำฎีกา */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
                       4
                     </span>
                     <span className="text-xs font-bold text-slate-800">
                       การจัดทำฎีกาและการเบิกจ่ายเงิน ({formData.disbursements.length} รายการ)
                     </span>
+                    {renderStepAttachmentStatusBadge('disbursement')}
                   </div>
-                  <button
-                    type="button"
-                    onClick={addDisbursement}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> เพิ่มฎีกาเบิกจ่าย
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {renderStepAttachmentButtons('disbursement', 'แนบเอกสารฎีกาเบิกจ่าย')}
+                    <button
+                      type="button"
+                      onClick={addDisbursement}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> เพิ่มฎีกาเบิกจ่าย
+                    </button>
+                  </div>
                 </div>
 
                 {formData.disbursements.map((disb, idx) => (
@@ -4205,111 +4351,49 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     </div>
                   </div>
                 ))}
+
+                {renderStepAttachmentsSection('disbursement', 'เช่น ฎีกาเบิกจ่ายเงินค่างาน.pdf')}
               </div>
 
-              {/* Attachments Section for Category 5 */}
-              <div className="pt-3 border-t border-slate-200">
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  ไฟล์แนบหนังสือแจ้งเข้าทำงาน ส่งมอบ ตรวจรับ และฎีกาเบิกจ่าย
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium border border-slate-300 whitespace-nowrap shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>เลือกไฟล์แนบ...</span>
-                    <input
-                      type="file"
-                      multiple
-                      onChange={e => handleFileUpload(e, 'delivery')}
-                      className="hidden"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => toggleDriveLinkForm('delivery')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition whitespace-nowrap shrink-0 ${
-                      openDriveLinkTarget === 'delivery'
-                        ? 'bg-sky-600 text-white border-sky-600 hover:bg-sky-700'
-                        : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border-sky-300'
-                    }`}
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>+ แนบลิงก์ Drive (URL)</span>
-                  </button>
-                  <span className="text-xs text-slate-400">
-                    {formData.attachments.filter(a => ['notice', 'operation', 'delivery', 'inspection', 'disbursement'].includes(a.category)).length} ไฟล์แนบในหมวดนี้
-                  </span>
+              {/* เอกสารระหว่างดำเนินงาน & สรุปสถานะการแนบไฟล์หมวดที่ 5 */}
+              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-800">
+                      เอกสารการดำเนินงาน (ระหว่างทำงาน) &amp; สรุปไฟล์แนบหมวดที่ 5
+                    </span>
+                    {renderStepAttachmentStatusBadge('operation')}
+                  </div>
+                  {renderStepAttachmentButtons('operation', 'แนบเอกสารระหว่างทำงาน')}
                 </div>
 
-                {renderDriveLinkInlineForm(
-                  'delivery',
-                  'เช่น หนังสือส่งมอบงาน / ใบตรวจรับ / ฎีกาเบิกจ่าย.pdf'
-                )}
-
-                <div className="mt-2 space-y-1">
-                  {formData.attachments
-                    .filter(a => ['notice', 'operation', 'delivery', 'inspection', 'disbursement'].includes(a.category))
-                    .map(att => (
-                      <div
-                        key={att.id}
-                        className="flex flex-wrap items-center justify-between gap-2 p-2 bg-emerald-50/60 rounded-lg border border-emerald-200 text-xs text-emerald-900"
+                {/* Quick Summary of Attachment Status Across All Tab 5 Stages */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {TAB5_ATTACHMENT_CATEGORIES.map(cat => {
+                    const cnt = formData.attachments.filter(a => a.category === cat).length;
+                    return (
+                      <span
+                        key={cat}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold tabular-nums ${
+                          cnt > 0
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-white text-slate-500 border-slate-200'
+                        }`}
                       >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          {att.size === 0 ? (
-                            <Link2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                          ) : (
-                            <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          )}
-                          <span className="font-medium truncate">{att.name}</span>
-                          <span className="text-[10px] text-emerald-700 shrink-0">
-                            ({att.size > 0 ? `${(att.size / 1024).toFixed(1)} KB` : 'ลิงก์ Drive'})
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <select
-                            value={att.category}
-                            onChange={e => {
-                              const nextCat = e.target.value as AttachmentFile['category'];
-                              setFormData(prev => ({
-                                ...prev,
-                                attachments: prev.attachments.map(item =>
-                                  item.id === att.id ? { ...item, category: nextCat } : item
-                                )
-                              }));
-                            }}
-                            className="px-2 py-0.5 bg-white border border-emerald-300 rounded-md text-[10px] font-semibold text-emerald-900 focus:outline-hidden"
-                            title="เปลี่ยนหมวดหมู่การแสดงผลในหน้ารายละเอียด"
-                          >
-                            <option value="notice">{ATTACHMENT_CATEGORY_LABELS.notice}</option>
-                            <option value="operation">{ATTACHMENT_CATEGORY_LABELS.operation}</option>
-                            <option value="delivery">{ATTACHMENT_CATEGORY_LABELS.delivery}</option>
-                            <option value="inspection">{ATTACHMENT_CATEGORY_LABELS.inspection}</option>
-                            <option value="disbursement">{ATTACHMENT_CATEGORY_LABELS.disbursement}</option>
-                          </select>
-                          {att.url && (
-                            <a
-                              href={att.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2 py-0.5 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 rounded-md transition inline-flex items-center gap-1 font-bold text-[10px]"
-                              title="เปิดดูไฟล์ใน Google Drive"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              <span>Drive</span>
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => removeAttachment(att.id, att.name)}
-                            className="px-2 py-0.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-md transition inline-flex items-center gap-1 text-[10px] font-semibold"
-                            title="ลบไฟล์แนบ"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>ลบ</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                        {cnt > 0 ? (
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                        ) : (
+                          <Paperclip className="w-3 h-3 text-slate-400 shrink-0" />
+                        )}
+                        <span>
+                          {ATTACHMENT_CATEGORY_LABELS[cat]} ({cnt})
+                        </span>
+                      </span>
+                    );
+                  })}
                 </div>
+
+                {renderStepAttachmentsSection('operation', 'เช่น รายงานผลการดำเนินงาน / บันทึกควบคุมงาน.pdf')}
               </div>
             </div>
           )}
