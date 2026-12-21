@@ -282,12 +282,13 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
                 <th className="p-3">เลขที่สัญญาจ้าง / ผู้รับผิดชอบ</th>
                 <th className="p-3 text-center">สถานะโครงการ / รับทราบ</th>
                 <th className="p-3 text-center">การกระทำ</th>
+                <th className="p-3 text-center">จัดการ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {myProjects.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-gray-400">
+                  <td colSpan={7} className="p-8 text-center text-gray-400">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <CheckCircle2 className="w-8 h-8 text-emerald-400" />
                       <p className="text-sm font-medium">ไม่มีงานหรือโครงการค้างดำเนินการในกล่องงานขณะนี้</p>
@@ -422,17 +423,23 @@ export const MyInboxView: React.FC<MyInboxViewProps> = ({
 
                       {/* การกระทำ (ซ่อนปุ่มเปลี่ยนสถานะในสิทธิ์ staff ตามข้อ 7) */}
                       <td className="p-3 text-center whitespace-nowrap">
+                        {currentUser.role === 'admin' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateStatus(p)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded-lg transition font-medium"
+                            title="เปลี่ยนสถานะการดำเนินงาน"
+                          >
+                            เปลี่ยนสถานะ
+                          </button>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
+
+                      {/* จัดการ (ดูรายละเอียด / แก้ไข / ไฟล์แนบ) */}
+                      <td className="p-3 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-center gap-1">
-                          {currentUser.role === 'admin' && (
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateStatus(p)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded-lg transition font-medium mr-0.5"
-                              title="เปลี่ยนสถานะการดำเนินงาน"
-                            >
-                              เปลี่ยนสถานะ
-                            </button>
-                          )}
                           <button
                             type="button"
                             onClick={() => onSelectProject(p)}
