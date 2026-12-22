@@ -23,6 +23,7 @@ import { ProjectRecordsView } from './components/ProjectRecordsView';
 import { RepairRequestsView } from './components/RepairRequestsView';
 import { LocalRoadsView } from './components/LocalRoadsView';
 import { ProjectCodeRenumberModal } from './components/ProjectCodeRenumberModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   FocusedMapTarget,
   LocalRoadRecord,
@@ -1532,6 +1533,7 @@ export default function App() {
           onLoginSuccess={handleLoginSuccess}
           canCancel={false}
         />
+        <OfflineIndicator />
       </div>
     );
   }
@@ -1994,6 +1996,9 @@ export default function App() {
         onLoginSuccess={handleLoginSuccess}
         canCancel={Boolean(currentUser)}
       />
+
+      {/* Offline Connectivity Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }

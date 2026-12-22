@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, Project } from '../types/project';
 import { isProjectCompletedOrDisbursed, isProjectInMyInbox } from '../utils/thaiDate';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
   currentTab: string;
@@ -467,6 +468,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Sidebar Footer Controls */}
         <div className="p-3 border-t border-white/10 space-y-2">
+          <PWAInstallButton variant="sidebar" onAfterAction={() => setIsMobileOpen(false)} />
           {currentUser.role === 'admin' && (
             <button
               onClick={onOpenLoginModal}

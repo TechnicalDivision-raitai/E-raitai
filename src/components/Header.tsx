@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Project, UserProfile } from '../types/project';
 import { getDaysRemaining, isProjectCompletedOrDisbursed, getWorkNoticeAlert } from '../utils/thaiDate';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
@@ -241,6 +242,9 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="sm:hidden">เพิ่ม</span>
           </button>
         )}
+
+        {/* PWA Install App Button */}
+        <PWAInstallButton variant="header" />
 
         {/* Google Sheet Sync Status Badge */}
         <button
