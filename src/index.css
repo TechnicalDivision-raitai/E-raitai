@@ -63,10 +63,46 @@
   }
 }
 
+/* Global sleek, subtle scrollbars (no clunky arrow buttons on Windows/Chrome) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(5, 150, 105, 0.55);
+}
+
+/* Firefox fallback (guarded so Chromium keeps using ::-webkit-scrollbar without OS arrows) */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  }
+}
+
 /* Sleek subtle scrollbar for sidebar nav */
 .custom-sidebar-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(71, 85, 105, 0.45) transparent;
   scroll-behavior: smooth;
 }
 
@@ -79,39 +115,48 @@
 }
 
 .custom-sidebar-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(71, 85, 105, 0.45);
+  background-color: rgba(255, 255, 255, 0.22);
   border-radius: 9999px;
   transition: background-color 0.2s ease;
 }
 
 .custom-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(16, 185, 129, 0.65);
+  background-color: rgba(52, 211, 153, 0.65);
 }
 
-/* Always-visible, easy-to-grab scrollbar for wide data tables */
-.custom-table-scroll {
-  scrollbar-width: auto;
-  scrollbar-color: #94a3b8 #f1f5f9;
+@supports not selector(::-webkit-scrollbar) {
+  .custom-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+  }
 }
 
+/* Sleek, unobtrusive scrollbar for wide data tables */
 .custom-table-scroll::-webkit-scrollbar {
-  height: 10px;
-  width: 9px;
+  height: 7px;
+  width: 7px;
 }
 
 .custom-table-scroll::-webkit-scrollbar-track {
-  background: #f1f5f9;
-  border-radius: 9999px;
+  background: transparent;
 }
 
 .custom-table-scroll::-webkit-scrollbar-thumb {
-  background-color: #94a3b8;
+  background-color: rgba(148, 163, 184, 0.5);
   border-radius: 9999px;
-  border: 2px solid #f1f5f9;
+  border: 1px solid transparent;
+  background-clip: content-box;
 }
 
 .custom-table-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #64748b;
+  background-color: rgba(5, 150, 105, 0.6);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .custom-table-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
+  }
 }
 
 @keyframes selected-route-dash-flow {
